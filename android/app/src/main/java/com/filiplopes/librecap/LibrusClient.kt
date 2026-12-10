@@ -919,6 +919,7 @@ class LibrusClient {
         }
         resolveSignedAttachmentRedirect(link)?.let { return it }
         val download = request(link, headers = attachmentHeaders)
+        resolveSingleUseKeyDownload(download)?.let { return it }
         if (download.code !in 200..299) throw responseError(download, "downloading attachment")
         if (download.bytes.isNotEmpty() && !looksLikeHtml(download)) return download.bytes
 
@@ -932,6 +933,35 @@ class LibrusClient {
         throw responseError(lastResponse, "downloading attachment")
     }
 
+    /**
+     * Librus serves attachments through an interstitial page holding a one-time key:
+     * the key is checked with CSCheckKey until it is ready, then the file comes from CSDownload.
+     */
+    private fun resolveSingleUseKeyDownload(page: HttpResult): ByteArray? {
+        val key = Regex("""singleUseKey\s*=\s*["']([A-Za-z0-9_\-]+)["']""").find(page.bytesAsText())?.groupValues?.getOrNull(1) ?: return null
+        val base = runCatching { URI(page.finalUrl) }.getOrNull() ?: return null
+        if (base.scheme != "https" || base.host != "sandbox.librus.pl") return null
+        val origin = "https://sandbox.librus.pl"
+        val checkHeaders = mapOf(
+            "Accept" to "application/json, text/javascript, */*; q=0.01",
+            "X-Requested-With" to "XMLHttpRequest",
+            "Origin" to origin,
+            "Referer" to page.finalUrl
+        )
+        repeat(12) { attempt ->
+            val check = request("$origin/index.php?action=CSCheckKey", method = "POST", body = formBody(mapOf("singleUseKey" to key)), headers = checkHeaders)
+            val status = runCatching { JsonParser.parseString(check.bytesAsText()).asJsonObject.get("status")?.asString }.getOrNull()
+            when (status) {
+                "ready" -> {
+                    val file = request("$origin/index.php?action=CSDownload&singleUseKey=${encode(key)}", headers = mapOf("Accept" to "*/*", "Referer" to page.finalUrl))
+                    return file.bytes.takeIf { file.code in 200..299 && it.isNotEmpty() && !looksLikeHtml(file) }
+                }
+                "not_downloaded_yet" -> Thread.sleep(if (attempt < 2) 1_500L else 3_000L)
+                else -> return null
+            }
+        }
+        return null
+    }
     private fun attachmentDownloadUrls(link: String, finalUrl: String): List<String> {
         return listOf(link, finalUrl).flatMap { value ->
             runCatching {
@@ -1204,6 +1234,10 @@ class LibrusClient {
         response.code == 429 -> LibrusClientError(LibrusErrorKind.UNAVAILABLE, "Librus is temporarily limiting requests. Wait a moment and try again.")
         response.bytesAsText().contains("The URL you requested has been blocked", ignoreCase = true) ->
             LibrusClientError(LibrusErrorKind.UNAVAILABLE, "Librus blocked the sign-in request on its security gateway. Try again later or switch network.")
+        response.bytesAsText().let { body ->
+            body.contains("przerwa techniczna", ignoreCase = true) || body.contains("prace serwisowe", ignoreCase = true) ||
+                body.contains("przerwa w działaniu", ignoreCase = true) || body.contains("maintenance", ignoreCase = true)
+        } -> LibrusClientError(LibrusErrorKind.UNAVAILABLE, "Librus is in a maintenance break. Try again later.")
         response.code >= 500 -> LibrusClientError(LibrusErrorKind.UNAVAILABLE, "Librus is temporarily unavailable while $operation. Try again in a moment.")
         else -> LibrusClientError(LibrusErrorKind.UNEXPECTED_RESPONSE, "Librus returned an unexpected response while $operation. Try again.")
     }

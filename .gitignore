@@ -23,3 +23,11 @@ LibreCap Exports/
 android/local.properties
 android/.gradle/
 android/**/build/
+
+# Android: local APK copies, signing material
+android/builds/
+android/**/*.apk
+android/**/*.aab
+*.jks
+*.keystore
+android/keystore.properties

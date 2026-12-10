@@ -8,6 +8,50 @@ import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.runtime.SideEffect
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.MeetingRoom
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.History
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.material.icons.filled.NorthEast
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Grade
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.fadeIn
@@ -31,6 +75,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,9 +86,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Forward
+import androidx.compose.material.icons.automirrored.filled.Reply
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Assignment
+import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.filled.AssignmentLate
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Book
@@ -60,7 +109,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.NoteAlt
 import androidx.compose.material.icons.filled.Refresh
@@ -75,7 +124,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Divider
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -121,6 +170,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -144,34 +194,40 @@ class MainActivity : ComponentActivity() {
         window.attributes = window.attributes.apply {
             preferredRefreshRate = 120f
         }
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContent { LibreCapRoot(viewModel) }
     }
 }
 
-private enum class Route { HOME, GRADES, SCHEDULE, MESSAGES, MORE, HOMEWORK, ATTENDANCE, SETTINGS, GRADE_DETAIL, LESSON_DETAIL, HOMEWORK_DETAIL, MESSAGE_DETAIL, NEW_MESSAGE }
+private enum class Route { HOME, GRADES, SCHEDULE, MESSAGES, MORE, HOMEWORK, ATTENDANCE, CALENDAR, REMARKS, SETTINGS, GRADE_DETAIL, LESSON_DETAIL, HOMEWORK_DETAIL, MESSAGE_DETAIL, NEW_MESSAGE }
 
 private val mainRoutes = setOf(Route.HOME, Route.GRADES, Route.SCHEDULE, Route.MESSAGES, Route.MORE)
 
 private fun AppLanguage.text(english: String, polish: String): String = if (this == AppLanguage.POLISH) polish else english
 
 @Composable
-private fun LibreCapTheme(appearance: AppAppearance, content: @Composable () -> Unit) {
+private fun LibreCapTheme(appearance: AppAppearance, amoled: Boolean, accent: AccentColor, motion: MotionLevel, content: @Composable () -> Unit) {
     val dark = when (appearance) {
         AppAppearance.DARK -> true
         AppAppearance.LIGHT -> false
         AppAppearance.SYSTEM -> androidx.compose.foundation.isSystemInDarkTheme()
     }
     MaterialTheme(
-        colorScheme = if (dark) darkColorScheme(primary = Color(0xFFB9C2FF), secondary = Color(0xFFB9DAD6)) else lightColorScheme(primary = Color(0xFF4657D6), secondary = Color(0xFF416A67)),
+        colorScheme = remember(dark, amoled, accent) { libreColorScheme(dark, amoled, accent) },
+        shapes = LibreShapes,
+        typography = LibreTypography,
         content = {
             val view = LocalView.current
             val window = (view.context as? Activity)?.window
-            val systemBarColor = MaterialTheme.colorScheme.surface
 
             SideEffect {
                 window?.let {
-                    it.statusBarColor = systemBarColor.toArgb()
-                    it.navigationBarColor = systemBarColor.toArgb()
+                    it.statusBarColor = Color.Transparent.toArgb()
+                    it.navigationBarColor = Color.Transparent.toArgb()
+                    if (android.os.Build.VERSION.SDK_INT >= 29) {
+                        it.isNavigationBarContrastEnforced = false
+                        it.isStatusBarContrastEnforced = false
+                    }
                     WindowCompat.getInsetsController(it, view).apply {
                         isAppearanceLightStatusBars = !dark
                         isAppearanceLightNavigationBars = !dark
@@ -179,7 +235,7 @@ private fun LibreCapTheme(appearance: AppAppearance, content: @Composable () -> 
                 }
             }
 
-            content()
+            androidx.compose.runtime.CompositionLocalProvider(LocalMotion provides motion) { content() }
         }
     )
 }
@@ -188,7 +244,7 @@ private fun LibreCapTheme(appearance: AppAppearance, content: @Composable () -> 
 @Composable
 private fun LibreCapRoot(viewModel: SchoolViewModel) {
     val ui = viewModel.state.value
-    LibreCapTheme(ui.appearance) {
+    LibreCapTheme(ui.appearance, ui.amoled, ui.accent, ui.motion) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             val root = when {
                 !ui.ready -> RootScreen.LOADING
@@ -211,8 +267,8 @@ private fun LibreCapRoot(viewModel: SchoolViewModel) {
                     .graphicsLayer { alpha = animatedRootOpacity.value }
             ) {
                 when (renderedRoot) {
-                    RootScreen.LOADING -> LoadingScreen(ui.language)
-                    RootScreen.LOGIN -> LoginScreen(ui, viewModel)
+                    RootScreen.LOADING -> Box(Modifier.fillMaxSize().safeDrawingPadding()) { LoadingScreen(ui.language) }
+                    RootScreen.LOGIN -> Box(Modifier.fillMaxSize().safeDrawingPadding()) { LoginScreen(ui, viewModel) }
                     RootScreen.APP -> AuthenticatedApp(ui, viewModel)
                 }
             }
@@ -224,8 +280,21 @@ private enum class RootScreen { LOADING, LOGIN, APP }
 
 @Composable
 private fun LoadingScreen(language: AppLanguage) {
+    val motion = LocalMotion.current
+    val pulse = if (motion == MotionLevel.OFF) 1f else rememberInfiniteTransition(label = "loading").animateFloat(
+        initialValue = 0.92f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(tween(950, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "loading-pulse"
+    ).value
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface), contentAlignment = Alignment.Center) {
-        Text(language.text("Connecting…", "Łączenie…"), style = MaterialTheme.typography.titleMedium)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Box(
+                Modifier.size(84.dp).graphicsLayer { scaleX = pulse; scaleY = pulse }.clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.Default.School, null, Modifier.size(46.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+            Text(language.text("Connecting…", "Łączenie…"), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -241,13 +310,17 @@ private fun LoginScreen(ui: SchoolUiState, viewModel: SchoolViewModel) {
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         item {
-            Icon(Icons.Default.School, null, Modifier.size(58.dp), tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.height(12.dp))
-            Text(lang.text("Welcome to LibreCap", "Witaj w LibreCap"), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-            Text(lang.text("Your local-first school journal", "Twój lokalny dziennik szkolny"), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.appear(0)) {
+                Box(Modifier.size(76.dp).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.School, null, Modifier.size(42.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+                Spacer(Modifier.height(20.dp))
+                Text(lang.text("Welcome to LibreCap", "Witaj w LibreCap"), style = MaterialTheme.typography.headlineLarge)
+                Text(lang.text("Your local-first school journal", "Twój lokalny dziennik szkolny"), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         item {
-            Text(lang.text("School account", "Konto szkolne"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(lang.text("School account", "Konto szkolne"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.appear(1))
             Text(lang.text("Use the school-issued Synergia login, not an email address.", "Użyj szkolnego loginu Synergia, nie adresu e-mail."), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp, bottom = 12.dp))
             OutlinedTextField(
                 value = username,
@@ -256,7 +329,8 @@ private fun LoginScreen(ui: SchoolUiState, viewModel: SchoolViewModel) {
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
                 keyboardActions = KeyboardActions(onNext = { focus.clearFocus() }),
-                modifier = Modifier.fillMaxWidth()
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().appear(2)
             )
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
@@ -267,7 +341,8 @@ private fun LoginScreen(ui: SchoolUiState, viewModel: SchoolViewModel) {
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { focus.clearFocus(); viewModel.login(username, password) }),
-                modifier = Modifier.fillMaxWidth()
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().appear(3)
             )
         }
         if (ui.error != null) {
@@ -283,7 +358,8 @@ private fun LoginScreen(ui: SchoolUiState, viewModel: SchoolViewModel) {
             Button(
                 onClick = { focus.clearFocus(); viewModel.login(username, password) },
                 enabled = username.isNotBlank() && password.isNotEmpty() && !ui.syncing,
-                modifier = Modifier.fillMaxWidth().height(52.dp)
+                shape = RoundedCornerShape(28.dp),
+                modifier = Modifier.fillMaxWidth().height(56.dp).appear(4)
             ) { Text(if (ui.syncing) lang.text("Signing in…", "Logowanie…") else lang.text("Sign in", "Zaloguj się")) }
             Text(lang.text("Your password is stored only on this device in secure storage.", "Hasło jest przechowywane wyłącznie na tym urządzeniu w bezpiecznym magazynie."), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 12.dp))
         }
@@ -295,6 +371,9 @@ private fun LoginScreen(ui: SchoolUiState, viewModel: SchoolViewModel) {
 private fun AuthenticatedApp(ui: SchoolUiState, viewModel: SchoolViewModel) {
     var route by rememberSaveable { mutableStateOf(Route.HOME) }
     var selectedId by rememberSaveable { mutableStateOf("") }
+    val saveableStateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    // Where the "back" of a sub-screen (Homework, Attendance, Settings...) leads: the tab it was opened from.
+    var backTarget by rememberSaveable { mutableStateOf(Route.MORE) }
     val messageSubroute = route == Route.MESSAGES && selectedId in setOf(MessageFolder.ANNOUNCEMENTS.name, MessageFolder.NOTES.name)
     val messageParentFolder = ui.data.messages.firstOrNull { it.id == selectedId }?.folder
         ?.takeIf { it == MessageFolder.ANNOUNCEMENTS || it == MessageFolder.NOTES }
@@ -306,9 +385,9 @@ private fun AuthenticatedApp(ui: SchoolUiState, viewModel: SchoolViewModel) {
                 selectedId = ""
                 route = Route.MORE
             }
-            Route.HOMEWORK, Route.ATTENDANCE, Route.SETTINGS -> {
+            Route.HOMEWORK, Route.ATTENDANCE, Route.CALENDAR, Route.REMARKS, Route.SETTINGS -> {
                 selectedId = ""
-                route = Route.MORE
+                route = backTarget
             }
             Route.GRADE_DETAIL -> {
                 selectedId = ""
@@ -319,8 +398,8 @@ private fun AuthenticatedApp(ui: SchoolUiState, viewModel: SchoolViewModel) {
                 route = Route.SCHEDULE
             }
             Route.HOMEWORK_DETAIL -> {
+                route = if (selectedId.startsWith("cal:")) Route.CALENDAR else Route.HOMEWORK
                 selectedId = ""
-                route = Route.HOMEWORK
             }
             Route.MESSAGE_DETAIL -> {
                 selectedId = messageParentFolder
@@ -337,7 +416,18 @@ private fun AuthenticatedApp(ui: SchoolUiState, viewModel: SchoolViewModel) {
         }
     }
     val go: (Route, String) -> Unit = remember {
-        { next, id -> selectedId = id; route = next }
+        { requested, id ->
+            val leavingSubScreen = route.depth() == 1 && requested == Route.MORE
+            val next = if (leavingSubScreen) backTarget else requested
+            if (next.depth() == 1 && route.depth() == 0) {
+                // Opening a sub-screen afresh: remember where we came from and start it at the top.
+                backTarget = route
+                saveableStateHolder.removeState(next.name + ":")
+                forgetScroll(next.name.lowercase())
+            }
+            selectedId = if (leavingSubScreen) "" else id
+            route = next
+        }
     }
     Scaffold(
         bottomBar = {
@@ -346,12 +436,38 @@ private fun AuthenticatedApp(ui: SchoolUiState, viewModel: SchoolViewModel) {
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                RouteHost(route, ui, viewModel, selectedId, go)
+                AnimatedContent(
+                    targetState = NavState(route, selectedId),
+                    transitionSpec = {
+                        val from = initialState.route
+                        val to = targetState.route
+                        val slide = tween<IntOffset>(ui.motion.ms(340), easing = FastOutSlowInEasing)
+                        when {
+                            ui.motion == MotionLevel.OFF -> EnterTransition.None togetherWith ExitTransition.None
+                            ui.motion == MotionLevel.REDUCED -> fadeIn(tween(ui.motion.ms(300))) togetherWith fadeOut(tween(ui.motion.ms(150)))
+                            from == to -> fadeIn(tween(200)) togetherWith fadeOut(tween(120))
+                            to.depth() > from.depth() ->
+                                (slideInHorizontally(slide) { it / 5 } + fadeIn(tween(260))) togetherWith
+                                    (slideOutHorizontally(slide) { -it / 8 } + fadeOut(tween(160)))
+                            to.depth() < from.depth() ->
+                                (slideInHorizontally(slide) { -it / 8 } + fadeIn(tween(260))) togetherWith
+                                    (slideOutHorizontally(slide) { it / 5 } + fadeOut(tween(160)))
+                            else ->
+                                (fadeIn(tween(260, delayMillis = 80)) + scaleIn(tween(260, delayMillis = 80), initialScale = 0.95f)) togetherWith
+                                    fadeOut(tween(110))
+                        }
+                    },
+                    label = "route"
+                ) { state ->
+                    saveableStateHolder.SaveableStateProvider(state.route.name + ":" + state.id) {
+                        RouteHost(state.route, ui, viewModel, state.id, go)
+                    }
+                }
             }
             AnimatedVisibility(
                 visible = ui.error != null,
-                enter = fadeIn(tween(120)),
-                exit = fadeOut(tween(80))
+                enter = fadeIn(tween(ui.motion.ms(220))) + expandVertically(tween(ui.motion.ms(260))),
+                exit = fadeOut(tween(ui.motion.ms(120))) + shrinkVertically(tween(ui.motion.ms(200)))
             ) {
                 ui.error?.let {
                     ErrorCard(
@@ -370,82 +486,41 @@ private fun AuthenticatedApp(ui: SchoolUiState, viewModel: SchoolViewModel) {
 private fun BottomBar(route: Route, language: AppLanguage, select: (Route) -> Unit) {
     val items = remember(language) {
         listOf(
-            Triple(Route.HOME, language.text("Home", "Główna"), Icons.Default.Home),
-            Triple(Route.GRADES, language.text("Grades", "Oceny"), Icons.Default.Grade),
-            Triple(Route.SCHEDULE, language.text("Schedule", "Plan"), Icons.Default.CalendarMonth),
-            Triple(Route.MESSAGES, language.text("Messages", "Wiadomości"), Icons.Default.Email),
-            Triple(Route.MORE, language.text("More", "Więcej"), Icons.Default.MoreHoriz)
+            NavItem(Route.HOME, language.text("Home", "Główna"), Icons.Filled.Home, Icons.Outlined.Home),
+            NavItem(Route.GRADES, language.text("Grades", "Oceny"), Icons.Filled.Grade, Icons.Outlined.Grade),
+            NavItem(Route.SCHEDULE, language.text("Schedule", "Plan"), Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth),
+            NavItem(Route.MESSAGES, language.text("Messages", "Wiadomości"), Icons.Filled.Email, Icons.Outlined.Email),
+            NavItem(Route.MORE, language.text("More", "Więcej"), Icons.Filled.MoreHoriz, Icons.Outlined.MoreHoriz)
         )
     }
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        tonalElevation = 3.dp
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .height(80.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-        items.forEach { (itemRoute, label, icon) ->
-            val selected = route == itemRoute
-            val selectionProgress = animateFloatAsState(
-                targetValue = if (selected) 1f else 0f,
-                animationSpec = tween(180),
-                label = "navigation-selection"
+    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
+        items.forEach { item ->
+            val selected = route == item.route
+            NavigationBarItem(
+                selected = selected,
+                onClick = { select(item.route) },
+                icon = { Icon(if (selected) item.filled else item.outlined, item.label) },
+                label = { Text(item.label, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.sp)) },
+                colors = NavigationBarItemDefaults.colors(
+                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                    selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             )
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = { select(itemRoute) }
-                    )
-                    .semantics {
-                        this.selected = selected
-                        role = Role.Tab
-                    }
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            val progress = selectionProgress.value
-                            scaleX = 0.96f + (0.04f * progress)
-                            scaleY = 0.96f + (0.04f * progress)
-                        }
-                        .background(
-                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = selectionProgress.value),
-                            shape = RoundedCornerShape(24.dp)
-                        )
-                        .padding(vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Icon(
-                        icon,
-                        label,
-                        tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        label,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
         }
     }
+}
+
+private data class NavItem(val route: Route, val label: String, val filled: ImageVector, val outlined: ImageVector)
+
+private data class NavState(val route: Route, val id: String)
+
+private fun Route.depth(): Int = when (this) {
+    in mainRoutes -> 0
+    Route.HOMEWORK, Route.ATTENDANCE, Route.CALENDAR, Route.REMARKS, Route.SETTINGS -> 1
+    else -> 2
 }
 
 @Composable
@@ -480,28 +555,35 @@ private fun RouteContent(
                 else -> MessageFolder.INBOX
             },
             open = { go(Route.MESSAGE_DETAIL, it) },
-            newMessage = { go(Route.NEW_MESSAGE, "") }
+            newMessage = { viewModel.clearDraft(); go(Route.NEW_MESSAGE, "") }
         )
-        Route.NEW_MESSAGE -> NewMessageScreen(ui, viewModel, { go(Route.MESSAGES, "") }) {
+        Route.NEW_MESSAGE -> NewMessageScreen(ui, viewModel, { viewModel.clearDraft(); go(Route.MESSAGES, "") }) {
+            viewModel.clearDraft()
             viewModel.clearMessageAction()
             go(Route.MESSAGES, "")
             viewModel.sync()
         }
         Route.MORE -> MoreScreen(ui, viewModel, { go(it, "") }) { folder -> go(Route.MESSAGES, folder.name) }
-        Route.HOMEWORK -> HomeworkScreen(ui, viewModel) { go(Route.HOMEWORK_DETAIL, it) }
-        Route.ATTENDANCE -> AttendanceScreen(ui, viewModel)
-        Route.SETTINGS -> SettingsScreen(ui, viewModel) { go(Route.HOME, "") }
-        Route.GRADE_DETAIL -> ui.data.grades.firstOrNull { it.id == selectedId }?.let { DetailScaffold(ui.language.text("Grade details", "Szczegóły oceny"), { go(Route.GRADES, "") }) { GradeDetail(it, ui.language) } }
-        Route.LESSON_DETAIL -> findLesson(ui.data, selectedId)?.let { lesson -> DetailScaffold(ui.language.text("Lesson details", "Szczegóły lekcji"), { go(Route.SCHEDULE, "") }) { LessonDetail(lesson, ui, viewModel) } }
-        Route.HOMEWORK_DETAIL -> ui.data.homeworks.firstOrNull { it.id == selectedId }?.let { DetailScaffold(ui.language.text("Homework details", "Szczegóły pracy domowej"), { go(Route.HOMEWORK, "") }) { HomeworkDetail(it, ui, viewModel) } }
+        Route.HOMEWORK -> HomeworkScreen(ui, viewModel, { go(Route.MORE, "") }) { go(Route.HOMEWORK_DETAIL, it) }
+        Route.ATTENDANCE -> AttendanceScreen(ui, viewModel) { go(Route.MORE, "") }
+        Route.CALENDAR -> CalendarScreen(ui, viewModel, { go(Route.MORE, "") }) { go(Route.HOMEWORK_DETAIL, "cal:$it") }
+        Route.REMARKS -> RemarksScreen(ui, viewModel) { go(Route.MORE, "") }
+        Route.SETTINGS -> SettingsScreen(ui, viewModel) { go(Route.MORE, "") }
+        Route.GRADE_DETAIL -> ui.data.grades.firstOrNull { it.id == selectedId }?.let { DetailScaffold(ui.language.text("Grade", "Ocena"), { go(Route.GRADES, "") }) { GradeDetail(it, ui.language) } }
+        Route.LESSON_DETAIL -> findLesson(ui.data, selectedId)?.let { lesson -> DetailScaffold(ui.language.text("Lesson", "Lekcja"), { go(Route.SCHEDULE, "") }) { LessonDetail(lesson, ui, viewModel) } }
+        Route.HOMEWORK_DETAIL -> {
+            val fromCalendar = selectedId.startsWith("cal:")
+            ui.data.homeworks.firstOrNull { it.id == selectedId.removePrefix("cal:") }?.let {
+                DetailScaffold(if (it.isAssessment) ui.language.text("Test", "Sprawdzian") else ui.language.text("Homework", "Zadanie"), { go(if (fromCalendar) Route.CALENDAR else Route.HOMEWORK, "") }) { HomeworkDetail(it, ui, viewModel) }
+            }
+        }
         Route.MESSAGE_DETAIL -> ui.data.messages.firstOrNull { it.id == selectedId }?.let { message ->
             val folderId = message.folder.takeIf { it == MessageFolder.ANNOUNCEMENTS || it == MessageFolder.NOTES }?.name.orEmpty()
-            MessageDetailScreen(message, ui, viewModel) { go(Route.MESSAGES, folderId) }
+            MessageDetailScreen(message, ui, viewModel, { go(Route.NEW_MESSAGE, "") }) { go(Route.MESSAGES, folderId) }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ScreenTopBar(
     title: String,
@@ -511,23 +593,33 @@ private fun ScreenTopBar(
     refreshing: Boolean = false,
     actions: @Composable (() -> Unit)? = null
 ) {
-    TopAppBar(
-        title = { Text(title) },
-        navigationIcon = { if (back) IconButton(onClick = { onBack?.invoke() }) { Icon(Icons.Default.ArrowBack, "Back") } },
-        actions = {
+    Column {
+        Row(
+            Modifier.fillMaxWidth().height(72.dp).padding(start = if (back) 4.dp else 20.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (back) IconButton(onClick = { onBack?.invoke() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            Text(
+                title,
+                style = MaterialTheme.typography.headlineMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(start = if (back) 4.dp else 0.dp)
+            )
             actions?.invoke()
-            onRefresh?.let { refresh ->
-                IconButton(onClick = refresh, enabled = !refreshing) {
-                    if (refreshing) {
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    } else {
-                        Icon(Icons.Default.Refresh, "Refresh")
-                    }
-                }
+            onRefresh?.let { RefreshAction(refreshing, it) }
+        }
+        val barAlpha by animateFloatAsState(if (refreshing) 1f else 0f, tween(260), label = "sync-bar")
+        Box(Modifier.fillMaxWidth().height(3.dp)) {
+            if (barAlpha > 0.01f) {
+                LinearProgressIndicator(
+                    Modifier.fillMaxWidth().graphicsLayer { alpha = barAlpha },
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = Color.Transparent
+                )
             }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
-    )
+        }
+    }
 }
 
 @Composable
@@ -542,6 +634,9 @@ private fun DetailScaffold(title: String, onBack: () -> Unit, content: @Composab
 private fun HomeScreen(ui: SchoolUiState, viewModel: SchoolViewModel, homework: () -> Unit, attendance: () -> Unit, messages: () -> Unit, openLesson: (String) -> Unit) {
     val lang = ui.language
     val uriHandler = LocalUriHandler.current
+    val assessmentCount = remember(ui.data.homeworks) { ui.data.homeworks.count { it.isAssessment } }
+    val messageCount = remember(ui.data.messages) { ui.data.messages.count { !it.isLikelyHeaderRow } }
+    val absenceCount = remember(ui.data.attendances) { ui.data.attendances.count { !it.isPresence } }
     var showUpdatePrompt by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(ui.availableUpdate?.tagName) {
         if (ui.availableUpdate != null) showUpdatePrompt = true
@@ -552,11 +647,11 @@ private fun HomeScreen(ui: SchoolUiState, viewModel: SchoolViewModel, homework: 
             onRefresh = viewModel::sync,
             refreshing = ui.syncing
         )
-        LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        LazyColumn(state = rememberPersistedListState("home"), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(lang.text("Good to see you", "Dobrze Cię widzieć"), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
-                    Text(ui.data.profile?.firstName ?: "LibreCap", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                    Text(ui.data.profile?.firstName ?: "LibreCap", style = MaterialTheme.typography.displaySmall)
                     ui.data.profile?.let { profile ->
                         Text("${lang.text("Class", "Klasa")} ${profile.className}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }
@@ -565,17 +660,17 @@ private fun HomeScreen(ui: SchoolUiState, viewModel: SchoolViewModel, homework: 
             ui.availableUpdate?.let { release ->
                 item { UpdateCard(release, lang) { uriHandler.openUri(release.installUrl) } }
             }
-            item { Text(lang.text("Quick actions", "Szybkie akcje"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
+            item { SectionHeader(lang.text("Overview", "Przegląd")) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SummaryCard(lang.text("Tests", "Kartkówki"), ui.data.homeworks.count { it.isAssessment }.toString(), Icons.Default.Checklist, Color(0xFF8455C7), homework, Modifier.weight(1f))
-                    SummaryCard(lang.text("Homework", "Prace domowe"), ui.data.homeworks.size.toString(), Icons.Default.Assignment, Color(0xFFE78225), homework, Modifier.weight(1f))
+                    SummaryCard(lang.text("Tests", "Kartkówki"), assessmentCount.toString(), Icons.Default.Checklist, Color(0xFF8455C7), homework, Modifier.weight(1f))
+                    SummaryCard(lang.text("Homework", "Prace domowe"), ui.data.homeworks.size.toString(), Icons.AutoMirrored.Filled.Assignment, Color(0xFFE78225), homework, Modifier.weight(1f))
                 }
             }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SummaryCard(lang.text("Messages", "Wiadomości"), ui.data.messages.count { !it.isLikelyHeaderRow }.toString(), Icons.Default.Email, Color(0xFF299A91), messages, Modifier.weight(1f))
-                    SummaryCard(lang.text("Attendance", "Frekwencja"), ui.data.attendances.count { !it.isPresence }.toString(), Icons.Default.EventAvailable, Color(0xFFD45151), attendance, Modifier.weight(1f))
+                    SummaryCard(lang.text("Messages", "Wiadomości"), messageCount.toString(), Icons.Default.Email, Color(0xFF299A91), messages, Modifier.weight(1f))
+                    SummaryCard(lang.text("Attendance", "Frekwencja"), absenceCount.toString(), Icons.Default.EventAvailable, Color(0xFFD45151), attendance, Modifier.weight(1f))
                 }
             }
             item { TodayCard(ui, viewModel, openLesson) }
@@ -720,11 +815,34 @@ private fun TodayCard(ui: SchoolUiState, viewModel: SchoolViewModel, openLesson:
 
 @Composable
 private fun SummaryCard(title: String, value: String, icon: ImageVector, color: Color, onClick: () -> Unit, modifier: Modifier) {
-    Card(onClick = onClick, modifier = modifier, colors = CardDefaults.cardColors(containerColor = color.copy(alpha = .12f))) {
-        Column(Modifier.padding(16.dp).height(96.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Icon(icon, null, tint = color)
-            Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text(title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val container = MaterialTheme.colorScheme.surfaceContainerHigh
+    // A soft tint of the card's own colour fades into the neutral container, top to bottom.
+    val tinted = remember(color, container) { Brush.verticalGradient(listOf(color.copy(alpha = 0.20f).compositeOver(container), container)) }
+    AppCard(
+        onClick = onClick,
+        modifier = modifier.appear(kotlin.math.abs(title.hashCode()) % 4),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent)
+    ) {
+        Column(Modifier.background(tinted).padding(16.dp).height(132.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(color.copy(alpha = .24f)), contentAlignment = Alignment.Center) {
+                    Icon(icon, null, tint = color, modifier = Modifier.size(22.dp))
+                }
+                Spacer(Modifier.weight(1f))
+                Icon(Icons.Default.NorthEast, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .55f), modifier = Modifier.size(18.dp))
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                val number = value.toIntOrNull()
+                if (number != null) AnimatedCount(number, MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onSurface)
+                else Text(value, style = MaterialTheme.typography.displaySmall)
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -742,11 +860,34 @@ private fun GradesScreen(ui: SchoolUiState, viewModel: SchoolViewModel, open: (S
                 Tab(selected = semester.ordinal == index, onClick = { semester = GradeSemester.entries[index] }, text = { Text(label) })
             }
         }
-        LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item { Card(Modifier.fillMaxWidth()) { Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(lang.text("Average", "Średnia"), color = MaterialTheme.colorScheme.onSurfaceVariant); Text(filtered.averageAcrossSubjects()?.let { "%.2f".format(it) } ?: "—", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold) }; Text("${filtered.size} ${lang.text("grades", "ocen")}", color = MaterialTheme.colorScheme.onSurfaceVariant) } } }
-            if (filtered.isEmpty()) item { EmptyState(lang.text("No grades", "Brak ocen"), lang.text("No data for this semester.", "Brak danych dla tego półrocza."), Icons.Default.MenuBook) }
+        LazyColumn(state = rememberPersistedListState("grades"), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fadeOnChange(semester)) {
+            item {
+                Card(Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(lang.text("Average", "Średnia"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(filtered.averageAcrossSubjects()?.let { "%.2f".format(it) } ?: "—", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(lang.text("Weighted average", "Średnia ważona"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(filtered.weightedAcrossSubjects()?.let { "%.2f".format(it) } ?: "—", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        }
+                        Text("${filtered.size} ${lang.text("grades", "ocen")}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            filtered.averageAcrossSubjects()?.let { average -> item { AnimatedProgress(((average - 1.0) / 5.0).toFloat()) } }
+            if (filtered.isEmpty()) item { EmptyState(lang.text("No grades", "Brak ocen"), lang.text("No data for this semester.", "Brak danych dla tego półrocza."), Icons.AutoMirrored.Filled.MenuBook) }
             gradesBySubject.forEach { (subject, grades) ->
-                item { Text("$subject  ·  ${grades.numericAverage()?.let { "%.2f".format(it) } ?: "—"}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp)) }
+                item {
+                    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(subject, style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            lang.text("Average", "Średnia") + " " + (grades.numericAverage()?.let { "%.2f".format(it) } ?: "—") + (grades.weightedAverage()?.let { "  ·  " + lang.text("weighted", "ważona") + " " + "%.2f".format(it) } ?: ""),
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
                 items(grades, key = { it.id }) { grade -> GradeRow(grade, lang) { open(grade.id) } }
             }
         }
@@ -755,31 +896,74 @@ private fun GradesScreen(ui: SchoolUiState, viewModel: SchoolViewModel, open: (S
 
 @Composable
 private fun GradeRow(grade: GradeRecord, language: AppLanguage, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+    AppCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).background(if (grade.isFinal) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) { Text(grade.value, fontWeight = FontWeight.Bold) }
+            val (badge, onBadge) = gradeBadgeColors(grade)
+            Box(Modifier.size(52.dp).background(badge, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) { Text(grade.value, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge, color = onBadge) }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(if (grade.category.isBlank()) language.text("Grade", "Ocena") else grade.category, fontWeight = FontWeight.Medium)
-                Text(listOf(if (grade.weight == "none") language.text("No weight", "Bez wagi") else "${language.text("Weight", "Waga")} ${grade.weight}", grade.teacher).filter(String::isNotBlank).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(listOf(grade.kindLabel(language), if (grade.weight == "none") language.text("No weight", "Bez wagi") else "${language.text("Weight", "Waga")} ${grade.weight}", grade.teacher).filter(String::isNotBlank).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (grade.isFinal) Icon(Icons.Default.Star, language.text("Final grade", "Ocena końcowa"), tint = Color(0xFFE59D24))
         }
     }
 }
 
+private fun prettyDate(raw: String, language: AppLanguage, withTime: Boolean = false): String {
+    val locale = if (language == AppLanguage.POLISH) Locale("pl", "PL") else Locale.ENGLISH
+    val date = runCatching { LocalDate.parse(raw.trim().take(10)) }.getOrNull() ?: return raw
+    val base = date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", locale)).replaceFirstChar { it.titlecase(locale) }
+    val time = if (withTime) raw.trim().drop(11).take(5).takeIf { it.matches(Regex("\\d{2}:\\d{2}")) } else null
+    return if (time != null) "$base, $time" else base
+}
+
+private fun relativeDay(date: LocalDate, language: AppLanguage): String {
+    val days = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), date)
+    return when {
+        days == 0L -> language.text("Today", "Dzisiaj")
+        days == 1L -> language.text("Tomorrow", "Jutro")
+        days == -1L -> language.text("Yesterday", "Wczoraj")
+        days > 1 -> language.text("In $days days", "Za $days dni")
+        else -> language.text("${-days} days ago", "${-days} dni temu")
+    }
+}
+
 @Composable
 private fun GradeDetail(grade: GradeRecord, language: AppLanguage) {
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        item { DetailRow(language.text("Grade", "Ocena"), grade.value) }
-        item { DetailRow(language.text("Category", "Kategoria"), grade.category) }
-        if (grade.weight != "none") item { DetailRow(language.text("Weight", "Waga"), grade.weight) }
-        if (grade.semester.isNotBlank()) item { DetailRow(language.text("Semester", "Półrocze"), grade.semester) }
-        if (grade.teacher.isNotBlank()) item { DetailRow(language.text("Teacher", "Nauczyciel"), grade.teacher) }
-        if (grade.addedDate.isNotBlank()) item { DetailRow(language.text("Added", "Dodano"), grade.addedDate) }
+    val (badge, onBadge) = gradeBadgeColors(grade)
+    LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            DetailHero(
+                tint = badge,
+                modifier = Modifier.appear(0),
+                title = grade.category.ifBlank { language.text("Grade", "Ocena") },
+                subtitle = grade.subject,
+                pills = buildList {
+                    grade.kindLabel(language).takeIf { it.isNotBlank() }?.let { add(it to badge) }
+                    add((if (grade.numericWeight != null) language.text("Weight ", "Waga ") + grade.weight else language.text("No weight", "Bez wagi")) to Color(0xFFAEC6FF))
+                    if (grade.semester.isNotBlank()) add(language.text("Semester ", "Półrocze ") + grade.semester to Color(0xFFBFC6DC))
+                }
+            ) {
+                Box(Modifier.size(88.dp).clip(RoundedCornerShape(26.dp)).background(badge), contentAlignment = Alignment.Center) {
+                    Text(grade.value, style = MaterialTheme.typography.displaySmall, color = onBadge, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            }
+        }
+        item {
+            InfoCard(Modifier.appear(1)) {
+                InfoRow(Icons.Default.Person, language.text("Teacher", "Nauczyciel"), grade.teacher)
+                InfoRow(Icons.Default.CalendarMonth, language.text("Added", "Dodano"), prettyDate(grade.addedDate, language, withTime = true))
+                InfoRow(Icons.Default.Checklist, language.text("Counts toward average", "Wlicza się do średniej"), if (grade.countsTowardAverage) language.text("Yes", "Tak") else language.text("No", "Nie"), tint = MaterialTheme.colorScheme.tertiary)
+            }
+        }
         if (grade.comment.isNotBlank()) {
-            item { Text(language.text("Note", "Notatka"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 6.dp)) }
-            item { Text(grade.comment) }
+            item {
+                InfoCard(Modifier.appear(2)) {
+                    DetailSectionTitle(language.text("Comment", "Komentarz"), Icons.Default.NoteAlt)
+                    Text(grade.comment, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
         }
     }
 }
@@ -825,7 +1009,7 @@ private fun ScheduleScreen(ui: SchoolUiState, viewModel: SchoolViewModel, open: 
 
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(lang.text("Schedule", "Plan lekcji"), onRefresh = viewModel::sync, refreshing = ui.syncing)
-        LazyColumn(
+        LazyColumn(state = rememberPersistedListState("schedule"),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -958,11 +1142,11 @@ private fun ScheduleScreen(ui: SchoolUiState, viewModel: SchoolViewModel, open: 
 }
 @Composable
 private fun LessonRow(lesson: TimetableLesson, ui: SchoolUiState, viewModel: SchoolViewModel, onClick: (() -> Unit)? = null) {
-    val relatedHomeworks = ui.data.homeworks.filter { it.matchesLesson(lesson) }
-    Card(onClick = { onClick?.invoke() }, modifier = Modifier.fillMaxWidth()) {
+    val relatedHomeworks = remember(ui.data.homeworks, lesson.id) { ui.data.homeworks.filter { it.matchesLesson(lesson) } }
+    AppCard(onClick = { onClick?.invoke() }, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.width(50.dp)) { Text(lesson.hourFrom, fontWeight = FontWeight.SemiBold); Text(lesson.hourTo, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            Divider(Modifier.height(42.dp).width(1.dp).padding(horizontal = 4.dp))
+            HorizontalDivider(Modifier.height(42.dp).width(1.dp).padding(horizontal = 4.dp))
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text(
                     lesson.displaySubject,
@@ -994,34 +1178,62 @@ private fun LessonRow(lesson: TimetableLesson, ui: SchoolUiState, viewModel: Sch
 
 @Composable
 private fun LessonDetail(lesson: TimetableLesson, ui: SchoolUiState, viewModel: SchoolViewModel) {
-    val relatedHomeworks = ui.data.homeworks.filter { it.matchesLesson(lesson) }
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        item { DetailRow(ui.language.text("Lesson", "Lekcja"), lesson.lessonNumber) }
-        item { DetailRow(ui.language.text("Subject", "Przedmiot"), lesson.displaySubject) }
-        item { DetailRow(ui.language.text("Time", "Godzina"), "${lesson.hourFrom} – ${lesson.hourTo}") }
-        item { DetailRow(ui.language.text("Classroom", "Sala"), lesson.classroom) }
-        item { DetailRow(ui.language.text("Teacher", "Nauczyciel"), lesson.teacher) }
-        if (lesson.hasOriginalTeacher) item { DetailRow(ui.language.text("Replaced teacher", "Zastąpiony nauczyciel"), lesson.originalTeacher.orEmpty()) }
-        if (lesson.isCancelled || lesson.isSubstitution) item { Text(if (lesson.isCancelled) ui.language.text("Cancelled", "Odwołana") else ui.language.text("Substitution", "Zastępstwo"), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 16.dp)) }
-        relatedHomeworks.forEach { homework ->
-            item { DetailRow(ui.language.text("Event", "Wydarzenie"), homework.displayType) }
-            if (homework.content.isNotBlank()) item {
-                DetailRow(ui.language.text("Scope / teacher's information", "Zakres / informacja od nauczyciela"), homework.content)
+    val lang = ui.language
+    val relatedHomeworks = remember(ui.data.homeworks, lesson.id) { ui.data.homeworks.filter { it.matchesLesson(lesson) } }
+    val tint = when {
+        lesson.isCancelled -> MaterialTheme.colorScheme.error
+        lesson.isSubstitution -> Color(0xFFE78225)
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val day = runCatching { LocalDate.parse(lesson.effectiveDate) }.getOrNull()
+    LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            DetailHero(
+                tint = tint,
+                modifier = Modifier.appear(0),
+                title = lesson.displaySubject,
+                subtitle = "${lesson.hourFrom} – ${lesson.hourTo}",
+                pills = buildList {
+                    if (lesson.isCancelled) add(lang.text("Cancelled", "Odwołana") to MaterialTheme.colorScheme.error)
+                    else if (lesson.isSubstitution) add(lang.text("Substitution", "Zastępstwo") to Color(0xFFE78225))
+                    if (day != null) add(relativeDay(day, lang) to Color(0xFFAEC6FF))
+                    if (lesson.lessonNumber.isNotBlank()) add(lang.text("Lesson ", "Lekcja ") + lesson.lessonNumber to Color(0xFFBFC6DC))
+                }
+            ) {
+                Box(Modifier.size(80.dp).clip(RoundedCornerShape(24.dp)).background(tint.copy(alpha = .22f)), contentAlignment = Alignment.Center) {
+                    Text(lesson.lessonNumber.ifBlank { "–" }, style = MaterialTheme.typography.displaySmall, color = tint, fontWeight = FontWeight.Bold)
+                }
             }
-            if (homework.addedBy.isNotBlank()) item { DetailRow(ui.language.text("Added by", "Dodane przez"), homework.addedBy) }
         }
-        item { Text(ui.language.text("Note", "Notatka"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 20.dp)) }
+        item {
+            InfoCard(Modifier.appear(1)) {
+                InfoRow(Icons.Default.Person, lang.text("Teacher", "Nauczyciel"), lesson.teacher)
+                if (lesson.hasOriginalTeacher) InfoRow(Icons.Default.SwapHoriz, lang.text("Replaced teacher", "Zastąpiony nauczyciel"), lesson.originalTeacher.orEmpty(), tint = Color(0xFFE78225))
+                InfoRow(Icons.Default.MeetingRoom, lang.text("Classroom", "Sala"), lesson.classroom.takeIf { it != "—" }.orEmpty())
+                InfoRow(Icons.Default.Schedule, lang.text("Time", "Godzina"), "${lesson.hourFrom} – ${lesson.hourTo}")
+                if (day != null) InfoRow(Icons.Default.CalendarMonth, lang.text("Date", "Data"), prettyDate(lesson.effectiveDate, lang))
+            }
+        }
+        relatedHomeworks.forEach { homework ->
+            item(key = "event-" + homework.id) {
+                InfoCard(Modifier.appear(2)) {
+                    DetailSectionTitle(homework.displayType, Icons.Default.Checklist)
+                    if (homework.content.isNotBlank()) Text(homework.content, style = MaterialTheme.typography.bodyLarge)
+                    InfoRow(Icons.Default.Person, lang.text("Added by", "Dodane przez"), homework.addedBy)
+                }
+            }
+        }
         item { NoteEditor(lesson.id, ui, viewModel) }
     }
 }
 
 @Composable
-private fun HomeworkScreen(ui: SchoolUiState, viewModel: SchoolViewModel, open: (String) -> Unit) {
+private fun HomeworkScreen(ui: SchoolUiState, viewModel: SchoolViewModel, onBack: () -> Unit, open: (String) -> Unit) {
     var testsOnly by rememberSaveable { mutableStateOf(false) }
     val lang = ui.language
-    val records = ui.data.homeworks.filter { it.isAssessment == testsOnly }
+    val records = remember(ui.data.homeworks, testsOnly) { ui.data.homeworks.filter { it.isAssessment == testsOnly } }
     Column(Modifier.fillMaxSize()) {
-        ScreenTopBar(lang.text("Homework", "Prace domowe"), onRefresh = viewModel::sync, refreshing = ui.syncing)
+        ScreenTopBar(lang.text("Homework", "Prace domowe"), back = true, onBack = onBack, onRefresh = viewModel::sync, refreshing = ui.syncing)
         TabRow(selectedTabIndex = if (testsOnly) 1 else 0) {
             Tab(
                 selected = !testsOnly,
@@ -1034,21 +1246,113 @@ private fun HomeworkScreen(ui: SchoolUiState, viewModel: SchoolViewModel, open: 
                 text = { Text(lang.text("Tests & classwork", "Kartkówki i klasówki")) }
             )
         }
-        LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (records.isEmpty()) item { EmptyState(lang.text("No homework", "Brak prac domowych"), lang.text("No data available.", "Brak danych."), Icons.Default.Assignment) }
+        LazyColumn(state = rememberPersistedListState("homework"), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fadeOnChange(testsOnly)) {
+            if (records.isEmpty()) item { EmptyState(lang.text("No homework", "Brak prac domowych"), lang.text("No data available.", "Brak danych."), Icons.AutoMirrored.Filled.Assignment) }
             items(records, key = { it.id }) { homework -> HomeworkRow(homework, ui, viewModel) { open(homework.id) } }
+        }
+    }
+}
+
+private enum class CalendarFilter { ALL, TESTS, HOMEWORK }
+
+@Composable
+private fun CalendarScreen(ui: SchoolUiState, viewModel: SchoolViewModel, onBack: () -> Unit, open: (String) -> Unit) {
+    val lang = ui.language
+    var filter by rememberSaveable { mutableStateOf(CalendarFilter.ALL) }
+    var showPast by rememberSaveable { mutableStateOf(false) }
+    val today = LocalDate.now()
+    val locale = if (lang == AppLanguage.POLISH) Locale("pl", "PL") else Locale.ENGLISH
+    val entries = remember(ui.data.homeworks, filter, showPast) { ui.data.homeworks
+        .mapNotNull { record -> runCatching { LocalDate.parse(record.date.trim().take(10)) }.getOrNull()?.let { it to record } }
+        .filter { (_, record) ->
+            when (filter) {
+                CalendarFilter.ALL -> true
+                CalendarFilter.TESTS -> record.isAssessment
+                CalendarFilter.HOMEWORK -> !record.isAssessment
+            }
+        }
+        .filter { (date, _) -> if (showPast) date.isBefore(today) else !date.isBefore(today) }
+        .sortedWith(compareBy<Pair<LocalDate, HomeworkRecord>> { if (showPast) -it.first.toEpochDay() else it.first.toEpochDay() }) }
+    val grouped = remember(entries) { entries.groupBy { it.first.withDayOfMonth(1) } }
+    Column(Modifier.fillMaxSize()) {
+        ScreenTopBar(
+            if (showPast) lang.text("Calendar · past", "Terminarz · minione") else lang.text("Calendar", "Terminarz"),
+            back = true,
+            onBack = onBack,
+            onRefresh = viewModel::sync,
+            refreshing = ui.syncing,
+            actions = {
+                IconButton(onClick = { showPast = !showPast }) {
+                    Icon(
+                        Icons.Default.History,
+                        contentDescription = lang.text("Past events", "Minione wydarzenia"),
+                        tint = if (showPast) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        )
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = filter == CalendarFilter.ALL, onClick = { filter = CalendarFilter.ALL }, label = { Text(lang.text("All", "Wszystko")) })
+            FilterChip(selected = filter == CalendarFilter.TESTS, onClick = { filter = CalendarFilter.TESTS }, label = { Text(lang.text("Tests", "Sprawdziany")) })
+            FilterChip(selected = filter == CalendarFilter.HOMEWORK, onClick = { filter = CalendarFilter.HOMEWORK }, label = { Text(lang.text("Homework", "Zadania")) })
+        }
+        LazyColumn(state = rememberPersistedListState("calendar"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fadeOnChange(filter to showPast)) {
+            if (entries.isEmpty()) item { EmptyState(lang.text("Nothing here", "Brak wpisów"), lang.text("No events for this filter.", "Brak wydarzeń dla tego filtra."), Icons.Default.CalendarMonth) }
+            grouped.forEach { (month, items) ->
+                item(key = "month-$month") {
+                    Text(
+                        month.month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, locale).replaceFirstChar { it.titlecase(locale) } + " " + month.year,
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                items(items, key = { it.second.id }) { (date, record) ->
+                    val days = java.time.temporal.ChronoUnit.DAYS.between(today, date)
+                    val relative = when {
+                        days == 0L -> lang.text("Today", "Dzisiaj")
+                        days == 1L -> lang.text("Tomorrow", "Jutro")
+                        days > 1 -> lang.text("In $days days", "Za $days dni")
+                        else -> lang.text("${-days} days ago", "${-days} dni temu")
+                    }
+                    AppCard(onClick = { open(record.id) }, modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+                            Column(Modifier.width(52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                Text(date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, locale), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row {
+                                    Text(record.subject, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                    Text(relative, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Text(record.displayType, style = MaterialTheme.typography.labelMedium, color = if (record.isAssessment) Color(0xFF8455C7) else Color(0xFFE78225))
+                                if (record.content.isNotBlank()) Text(record.content, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
 private fun HomeworkRow(homework: HomeworkRecord, ui: SchoolUiState, viewModel: SchoolViewModel, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+    AppCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-            Icon(if (homework.isAssessment) Icons.Default.Checklist else Icons.Default.Assignment, null, tint = if (homework.isAssessment) Color(0xFF8455C7) else Color(0xFFE78225))
+            Icon(if (homework.isAssessment) Icons.Default.Checklist else Icons.AutoMirrored.Filled.Assignment, null, tint = if (homework.isAssessment) Color(0xFF8455C7) else Color(0xFFE78225))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row { Text(homework.subject, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text(homework.date, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                Text(if (homework.content.isBlank()) homework.type else homework.content, maxLines = 3)
+                val done = homework.id in ui.doneHomework
+                Row(verticalAlignment = Alignment.CenterVertically) { Text(homework.subject, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text(homework.date, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Text(
+                    if (homework.content.isBlank()) homework.type else homework.content,
+                    maxLines = 3,
+                    textDecoration = if (done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
+                    color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Checkbox(checked = done, onCheckedChange = { viewModel.setHomeworkDone(homework.id, it) })
+                    Text(ui.language.text("Done", "Zrobione"), style = MaterialTheme.typography.labelMedium)
+                }
                 if (viewModel.note(homework.id)?.isNoLongerRelevant == true) Text(ui.language.text("No longer relevant", "Nieaktualne"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -1057,14 +1361,60 @@ private fun HomeworkRow(homework: HomeworkRecord, ui: SchoolUiState, viewModel: 
 
 @Composable
 private fun HomeworkDetail(homework: HomeworkRecord, ui: SchoolUiState, viewModel: SchoolViewModel) {
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        item { DetailRow(ui.language.text("Subject", "Przedmiot"), homework.subject) }
-        item { DetailRow(ui.language.text("Date", "Data"), homework.date) }
-        item { DetailRow(ui.language.text("Category", "Kategoria"), homework.type) }
-        if (homework.addedBy.isNotBlank()) item { DetailRow(ui.language.text("Added by", "Dodane przez"), homework.addedBy) }
-        item { Text(ui.language.text("Content", "Treść"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 6.dp)) }
-        item { Text(homework.content.ifBlank { homework.type }) }
-        item { Text(ui.language.text("Note", "Notatka"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 20.dp)); NoteEditor(homework.id, ui, viewModel) }
+    val lang = ui.language
+    val assessment = homework.isAssessment
+    val tint = if (assessment) Color(0xFF8455C7) else Color(0xFFE78225)
+    val day = runCatching { LocalDate.parse(homework.date.trim().take(10)) }.getOrNull()
+    val done = homework.id in ui.doneHomework
+    LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            DetailHero(
+                tint = tint,
+                modifier = Modifier.appear(0),
+                title = homework.subject,
+                subtitle = homework.displayType,
+                pills = buildList {
+                    if (day != null) add(relativeDay(day, lang) to if (day.isBefore(LocalDate.now())) Color(0xFFBFC6DC) else tint)
+                    if (day != null) add(day.format(DateTimeFormatter.ofPattern("d MMM yyyy", if (lang == AppLanguage.POLISH) Locale("pl", "PL") else Locale.ENGLISH)) to Color(0xFFAEC6FF))
+                    if (!assessment && done) add(lang.text("Done", "Zrobione") to Color(0xFFA0D57B))
+                }
+            ) {
+                Box(Modifier.size(80.dp).clip(RoundedCornerShape(24.dp)).background(tint.copy(alpha = .22f)), contentAlignment = Alignment.Center) {
+                    Icon(if (assessment) Icons.Default.Checklist else Icons.AutoMirrored.Filled.Assignment, null, tint = tint, modifier = Modifier.size(42.dp))
+                }
+            }
+        }
+        item {
+            InfoCard(Modifier.appear(1)) {
+                InfoRow(Icons.Default.CalendarMonth, lang.text("Date", "Termin"), prettyDate(homework.date, lang), tint = tint)
+                InfoRow(Icons.Default.Person, lang.text("Added by", "Dodane przez"), homework.addedBy)
+                InfoRow(Icons.Default.Bookmark, lang.text("Category", "Kategoria"), homework.type)
+                if (!homework.lessonNumber.isNullOrBlank()) InfoRow(Icons.Default.Schedule, lang.text("Lesson", "Lekcja"), homework.lessonNumber.orEmpty())
+            }
+        }
+        if (homework.content.isNotBlank()) {
+            item {
+                InfoCard(Modifier.appear(2)) {
+                    DetailSectionTitle(if (assessment) lang.text("Scope", "Zakres") else lang.text("Content", "Treść"), Icons.Default.NoteAlt)
+                    Text(homework.content, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+        }
+        if (!assessment) {
+            item {
+                InfoCard(Modifier.appear(3)) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { viewModel.setHomeworkDone(homework.id, !done) },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        androidx.compose.material3.Checkbox(checked = done, onCheckedChange = { viewModel.setHomeworkDone(homework.id, it) })
+                        Spacer(Modifier.width(8.dp))
+                        Text(lang.text("Mark as done", "Oznacz jako zrobione"), style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        }
+        item { NoteEditor(homework.id, ui, viewModel) }
     }
 }
 
@@ -1077,10 +1427,16 @@ private fun MessagesScreen(
     newMessage: () -> Unit
 ) {
     var folder by rememberSaveable(initialFolder) { mutableStateOf(initialFolder) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val listState = rememberPersistedListState("messages")
     val lang = ui.language
     val folders = listOf(MessageFolder.INBOX, MessageFolder.SENT)
     val labels = listOf(lang.text("Received", "Odebrane"), lang.text("Sent", "Wysłane"))
-    val records = ui.data.messages.filter { it.folder == folder && !it.isLikelyHeaderRow }
+    val records = remember(ui.data.messages, folder, query) {
+        ui.data.messages.filter { it.folder == folder && !it.isLikelyHeaderRow }.filter {
+            query.isBlank() || "${it.sender} ${it.subject} ${it.date}".contains(query.trim(), ignoreCase = true)
+        }
+    }
     val showFolderTabs = folder == MessageFolder.INBOX || folder == MessageFolder.SENT
     val folderLabel = when (folder) {
         MessageFolder.INBOX -> labels[0]
@@ -1099,15 +1455,22 @@ private fun MessagesScreen(
             if (showFolderTabs) {
                 TabRow(selectedTabIndex = folders.indexOf(folder)) { labels.forEachIndexed { index, label -> Tab(selected = folder == folders[index], onClick = { folder = folders[index] }, text = { Text(label) }) } }
             }
-            LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            PillSearchField(query, { query = it }, lang.text("Search messages", "Szukaj wiadomości"), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            LazyColumn(state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fadeOnChange(folder)) {
                 if (records.isEmpty()) item { EmptyState(folderLabel, lang.text("No messages in this folder.", "Brak wiadomości w tej kategorii."), Icons.Default.Email) }
-                items(records, key = { it.id }) { message -> Card(onClick = { open(message.id) }, modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { Row { Text(message.sender, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text(message.date, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }; Text(message.subject) } } }
+                items(records, key = { it.id }) { message -> AppCard(onClick = { open(message.id) }, modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { Row { Text(message.sender, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text(message.date, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }; Text(message.subject) } } }
             }
         }
         if (folder == MessageFolder.SENT) {
-            FloatingActionButton(onClick = newMessage, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
-                Icon(Icons.Default.Add, contentDescription = lang.text("New message", "Nowa wiadomość"))
-            }
+            androidx.compose.material3.ExtendedFloatingActionButton(
+                expanded = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 60,
+                onClick = newMessage,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                text = { Text(lang.text("New message", "Nowa wiadomość")) }
+            )
         }
     }
 }
@@ -1115,10 +1478,11 @@ private fun MessagesScreen(
 @Composable
 private fun NewMessageScreen(ui: SchoolUiState, viewModel: SchoolViewModel, onBack: () -> Unit, onSent: () -> Unit) {
     val lang = ui.language
+    val draft = viewModel.draft.value
     var recipientId by rememberSaveable { mutableStateOf("") }
-    var recipientQuery by rememberSaveable { mutableStateOf("") }
-    var subject by rememberSaveable { mutableStateOf("") }
-    var content by rememberSaveable { mutableStateOf("") }
+    var recipientQuery by rememberSaveable { mutableStateOf(draft?.recipientName.orEmpty()) }
+    var subject by rememberSaveable { mutableStateOf(draft?.subject.orEmpty()) }
+    var content by rememberSaveable { mutableStateOf(draft?.content.orEmpty()) }
     var recipientMenuExpanded by remember { mutableStateOf(false) }
     val matchingRecipients = ui.messageRecipients.filter {
         (it.name + " " + it.group).contains(recipientQuery.trim(), ignoreCase = true)
@@ -1129,9 +1493,30 @@ private fun NewMessageScreen(ui: SchoolUiState, viewModel: SchoolViewModel, onBa
         viewModel.clearMessageAction()
         viewModel.loadMessageRecipients()
     }
+    // Reply: once recipients are loaded, pick the one whose name matches the original sender.
+    LaunchedEffect(ui.messageRecipients) {
+        val wanted = draft?.recipientName?.replace(Regex("\\s+"), " ")?.trim()?.lowercase().orEmpty()
+        if (wanted.isNotBlank() && recipientId.isBlank() && ui.messageRecipients.isNotEmpty()) {
+            val match = ui.messageRecipients.firstOrNull {
+                val name = it.name.replace(Regex("\\s+"), " ").trim().lowercase()
+                name == wanted || wanted.contains(name) || name.contains(wanted)
+            }
+            if (match != null) {
+                recipientId = match.id
+                recipientQuery = match.name + " · " + match.group
+            }
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
-        ScreenTopBar(lang.text("New message", "Nowa wiadomość"), back = true, onBack = onBack)
+        ScreenTopBar(
+            when {
+                draft?.subject?.startsWith("Re:") == true -> lang.text("Reply", "Odpowiedź")
+                draft?.subject?.startsWith("Fwd:") == true -> lang.text("Forward", "Przekazanie")
+                else -> lang.text("New message", "Nowa wiadomość")
+            },
+            back = true, onBack = onBack
+        )
         LazyColumn(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1241,7 +1626,7 @@ private fun NewMessageScreen(ui: SchoolUiState, viewModel: SchoolViewModel, onBa
 }
 
 @Composable
-private fun MessageDetailScreen(summary: MessageSummary, ui: SchoolUiState, viewModel: SchoolViewModel, onBack: () -> Unit) {
+private fun MessageDetailScreen(summary: MessageSummary, ui: SchoolUiState, viewModel: SchoolViewModel, compose: () -> Unit, onBack: () -> Unit) {
     LaunchedEffect(summary.id) {
         if (summary.folder == MessageFolder.INBOX || summary.folder == MessageFolder.SENT) viewModel.loadMessage(summary.id, summary.folder)
     }
@@ -1249,9 +1634,37 @@ private fun MessageDetailScreen(summary: MessageSummary, ui: SchoolUiState, view
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(ui.language.text("Message", "Wiadomość"), back = true, onBack = onBack)
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item { Text(summary.subject, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
-            item { Text("${summary.sender} · ${summary.date}", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            item { Divider(Modifier.padding(vertical = 4.dp)) }
+            item {
+                Row(Modifier.appear(0), verticalAlignment = Alignment.CenterVertically) {
+                    val initials = summary.sender.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }.ifBlank { "?" }
+                    Box(Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+                        Text(initials, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(summary.sender, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(summary.date, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            item { Text(summary.subject, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.appear(1)) }
+            if (summary.folder == MessageFolder.INBOX || summary.folder == MessageFolder.SENT) {
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { viewModel.startReply(summary); compose() }) {
+                            Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(ui.language.text("Reply", "Odpowiedz"))
+                        }
+                        OutlinedButton(onClick = { viewModel.startForward(summary); compose() }, enabled = detail != null) {
+                            Icon(Icons.AutoMirrored.Filled.Forward, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(ui.language.text("Forward", "Przekaż dalej"))
+                        }
+                    }
+                }
+            }
+            item { HorizontalDivider(Modifier.padding(vertical = 4.dp)) }
             item {
                 if (summary.folder == MessageFolder.ANNOUNCEMENTS || summary.folder == MessageFolder.NOTES) {
                     Text(summary.content.ifBlank { ui.language.text("No content.", "Brak treści.") })
@@ -1267,21 +1680,29 @@ private fun MessageDetailScreen(summary: MessageSummary, ui: SchoolUiState, view
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         detail.attachments.forEachIndexed { index, attachment ->
-                            OutlinedButton(
-                                onClick = { viewModel.openMessageInBrowser(summary.id) },
-                                modifier = Modifier.fillMaxWidth(),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
-                            ) {
-                                Icon(Icons.Default.AttachFile, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = ui.language.text("Attachment ${index + 1}: ${attachment.name}", "Załącznik ${index + 1}: ${attachment.name}"),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(ui.language.text("Open", "Otwórz"), fontWeight = FontWeight.SemiBold)
+                            val busy = ui.downloadingAttachmentId == attachment.id
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(
+                                    onClick = { viewModel.openAttachment(summary, attachment, share = false) },
+                                    enabled = ui.downloadingAttachmentId == null,
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                                ) {
+                                    if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(Icons.Default.AttachFile, contentDescription = null)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = attachment.name.ifBlank { ui.language.text("Attachment ${index + 1}", "Załącznik ${index + 1}") },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(ui.language.text("Open", "Otwórz"), fontWeight = FontWeight.SemiBold)
+                                }
+                                IconButton(
+                                    onClick = { viewModel.openAttachment(summary, attachment, share = true) },
+                                    enabled = ui.downloadingAttachmentId == null
+                                ) { Icon(Icons.Default.Share, contentDescription = ui.language.text("Share", "Udostępnij")) }
                             }
                         }
                     }
@@ -1294,50 +1715,255 @@ private fun MessageDetailScreen(summary: MessageSummary, ui: SchoolUiState, view
     }
 }
 
+private enum class AttendanceFilter { ALL, ABSENCES }
+
+// Librus abbreviates the type ("Nieobecność uspr.", short "u"), so match the stem, not the full word.
+private fun AttendanceRecord.isExcused(): Boolean =
+    !isPresence && (shortType.equals("u", ignoreCase = true) || type.lowercase().let { it.contains("uspr") && !it.contains("nieuspr") })
+
+private data class AttendanceStats(val present: Int, val absent: Int, val excused: Int) {
+    val total: Int get() = present + absent
+    val unexcused: Int get() = absent - excused
+    val percent: Float? get() = if (total == 0) null else present * 100f / total
+}
+
+private sealed interface AttendanceRow {
+    data class Month(val key: String, val label: String) : AttendanceRow
+    data class Entry(val record: AttendanceRecord) : AttendanceRow
+}
+
 @Composable
-private fun AttendanceScreen(ui: SchoolUiState, viewModel: SchoolViewModel) {
-    val presentCount = ui.data.attendances.count { it.isPresence }
-    val absentCount = ui.data.attendances.count { !it.isPresence }
+private fun AttendanceScreen(ui: SchoolUiState, viewModel: SchoolViewModel, onBack: () -> Unit) {
+    val lang = ui.language
+    val locale = if (lang == AppLanguage.POLISH) Locale("pl", "PL") else Locale.ENGLISH
+    var filter by rememberSaveable { mutableStateOf(AttendanceFilter.ALL) }
+    var semester by rememberSaveable { mutableStateOf(GradeSemester.ALL) }
+    val middle = remember(ui.data.profile) {
+        runCatching { LocalDate.parse(ui.data.profile?.schoolYearMiddles.orEmpty().trim().take(10)) }.getOrNull()
+    }
+    val inSemester = remember(ui.data.attendances, semester, middle) {
+        ui.data.attendances.filter { record ->
+            val date = runCatching { LocalDate.parse(record.date.trim().take(10)) }.getOrNull()
+            when {
+                semester == GradeSemester.ALL || middle == null || date == null -> true
+                semester == GradeSemester.FIRST -> !date.isAfter(middle)
+                else -> date.isAfter(middle)
+            }
+        }
+    }
+    val stats = remember(inSemester) {
+        AttendanceStats(
+            present = inSemester.count { it.isPresence },
+            absent = inSemester.count { !it.isPresence },
+            excused = inSemester.count { it.isExcused() }
+        )
+    }
+    val bySubject = remember(inSemester) {
+        inSemester.groupBy { it.subject }
+            .map { (subject, records) -> Triple(subject, records.count { !it.isPresence }, records.size) }
+            .filter { it.second > 0 }
+            .sortedByDescending { it.second }
+    }
+    val rows = remember(inSemester, filter, locale) {
+        val source = if (filter == AttendanceFilter.ABSENCES) inSemester.filter { !it.isPresence } else inSemester
+        val sorted = source.sortedByDescending { it.date }
+        buildList {
+            var lastKey = ""
+            for (record in sorted) {
+                val key = record.date.trim().take(7)
+                if (key != lastKey) {
+                    lastKey = key
+                    val label = runCatching {
+                        val ym = java.time.YearMonth.parse(key)
+                        ym.month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, locale).replaceFirstChar { it.titlecase(locale) } + " " + ym.year
+                    }.getOrDefault(key)
+                    add(AttendanceRow.Month(key, label))
+                }
+                add(AttendanceRow.Entry(record))
+            }
+        }
+    }
+    val percent = stats.percent
+    val ringColor = when {
+        percent == null -> MaterialTheme.colorScheme.outline
+        percent >= 90f -> MaterialTheme.colorScheme.tertiary
+        percent >= 75f -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.error
+    }
+    val presentColor = MaterialTheme.colorScheme.tertiary
+    val excusedColor = Color(0xFFFFD97A)
+    val unexcusedColor = MaterialTheme.colorScheme.error
+
     Column(Modifier.fillMaxSize()) {
-        ScreenTopBar(ui.language.text("Attendance", "Frekwencja"), onRefresh = viewModel::sync, refreshing = ui.syncing)
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ScreenTopBar(lang.text("Attendance", "Frekwencja"), back = true, onBack = onBack, onRefresh = viewModel::sync, refreshing = ui.syncing)
+        LazyColumn(state = rememberPersistedListState("attendance"),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fadeOnChange(filter to semester)
+        ) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    AttendanceSummaryCard(
-                        title = ui.language.text("Present", "Obecności"),
-                        count = presentCount,
-                        color = Color(0xFF2E8B57),
-                        modifier = Modifier.weight(1f)
-                    )
-                    AttendanceSummaryCard(
-                        title = ui.language.text("Absent", "Nieobecności"),
-                        count = absentCount,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.weight(1f)
-                    )
+                Card(Modifier.fillMaxWidth().appear(0), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                  Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ProgressRing(progress = (percent ?: 0f) / 100f, color = ringColor, modifier = Modifier.size(124.dp), thickness = 13.dp) {
+                            if (percent == null) Text("—", style = MaterialTheme.typography.headlineMedium)
+                            else AnimatedCount(percent.toInt(), MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Medium), suffix = "%")
+                        }
+                        Spacer(Modifier.width(20.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(lang.text("Attendance", "Frekwencja"), style = MaterialTheme.typography.titleLarge)
+                            AttendanceLegend(presentColor, lang.text("Present", "Obecności"), stats.present)
+                            AttendanceLegend(MaterialTheme.colorScheme.onSurfaceVariant, lang.text("Absent", "Nieobecności"), stats.absent)
+                            AttendanceLegend(MaterialTheme.colorScheme.outline, lang.text("Total", "Razem"), stats.total)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AttendancePill(excusedColor, lang.text("Excused", "Usprawiedliwione"), stats.excused, Modifier.weight(1f))
+                        AttendancePill(unexcusedColor, lang.text("Unexcused", "Nieusprawiedliwione"), stats.unexcused, Modifier.weight(1f))
+                    }
+                  }
                 }
             }
-            if (ui.data.attendances.isEmpty()) item { EmptyState(ui.language.text("No attendance", "Brak frekwencji"), ui.language.text("No data available.", "Brak danych."), Icons.Default.EventAvailable) }
-            items(ui.data.attendances, key = { it.id }) { attendance -> Card(Modifier.fillMaxWidth()) { Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(attendance.subject, fontWeight = FontWeight.SemiBold); Text("${attendance.date} · ${attendance.teacher}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }; Text(attendance.shortType, color = if (attendance.isPresence) Color(0xFF2E8B57) else MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold) } } }
+            item {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (middle != null) {
+                        FilterChip(selected = semester == GradeSemester.ALL, onClick = { semester = GradeSemester.ALL }, label = { Text(lang.text("Whole year", "Cały rok")) })
+                        FilterChip(selected = semester == GradeSemester.FIRST, onClick = { semester = GradeSemester.FIRST }, label = { Text(lang.text("1st semester", "I półrocze")) })
+                        FilterChip(selected = semester == GradeSemester.SECOND, onClick = { semester = GradeSemester.SECOND }, label = { Text(lang.text("2nd semester", "II półrocze")) })
+                    }
+                }
+            }
+            if (bySubject.isNotEmpty()) {
+                item { Text(lang.text("Absences by subject", "Nieobecności wg przedmiotów"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp)) }
+                item {
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            bySubject.forEach { (subject, absent, total) ->
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(subject, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("$absent", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)
+                                        Text(" / $total", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    AnimatedProgress(absent.toFloat() / total, color = MaterialTheme.colorScheme.error.copy(alpha = .85f), thickness = 6.dp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 8.dp)) {
+                    Text(lang.text("Records", "Wpisy"), style = MaterialTheme.typography.titleLarge)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = filter == AttendanceFilter.ALL, onClick = { filter = AttendanceFilter.ALL }, label = { Text(lang.text("All", "Wszystkie") + " (${stats.total})") })
+                        FilterChip(selected = filter == AttendanceFilter.ABSENCES, onClick = { filter = AttendanceFilter.ABSENCES }, label = { Text(lang.text("Absences", "Nieobecności") + " (${stats.absent})") })
+                    }
+                }
+            }
+            if (rows.isEmpty()) item { EmptyState(lang.text("No attendance", "Brak frekwencji"), lang.text("No data available.", "Brak danych."), Icons.Default.EventAvailable) }
+            items(rows, key = { row -> if (row is AttendanceRow.Month) "m-" + row.key else (row as AttendanceRow.Entry).record.id }) { row ->
+                when (row) {
+                    is AttendanceRow.Month -> Text(
+                        row.label,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 10.dp)
+                    )
+                    is AttendanceRow.Entry -> {
+                        val record = row.record
+                        val tint = when {
+                            record.isPresence -> presentColor
+                            record.isExcused() -> excusedColor
+                            else -> unexcusedColor
+                        }
+                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                            Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(tint.copy(alpha = .20f)), contentAlignment = Alignment.Center) {
+                                    Text(record.shortType, color = tint, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+                                }
+                                Spacer(Modifier.width(14.dp))
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(record.subject, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        listOf(record.date.trim().take(10), record.teacher).filter { it.isNotBlank() }.joinToString(" · "),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (record.type.isNotBlank() && !record.isPresence) Text(record.type, style = MaterialTheme.typography.labelMedium, color = tint)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun AttendanceSummaryCard(title: String, count: Int, color: Color, modifier: Modifier = Modifier) {
-    Card(
-        modifier = modifier.height(104.dp),
-        colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.22f))
+private fun AttendancePill(color: Color, label: String, count: Int, modifier: Modifier = Modifier) {
+    Row(
+        modifier.clip(RoundedCornerShape(16.dp)).background(color.copy(alpha = .14f)).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(title, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            Text(count.toString(), color = color, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp), color = color, maxLines = 1, softWrap = false)
+            AnimatedCount(count, MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
+
+@Composable
+private fun AttendanceLegend(color: Color, label: String, count: Int) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.width(10.dp))
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("$count", style = MaterialTheme.typography.titleSmall)
+    }
+}
+
+@Composable
+private fun RemarksScreen(ui: SchoolUiState, viewModel: SchoolViewModel, onBack: () -> Unit) {
+    val lang = ui.language
+    var filter by rememberSaveable { mutableStateOf(0) }
+    val remarks = ui.data.messages.filter { it.folder == MessageFolder.NOTES && !it.isLikelyHeaderRow }
+    fun MessageSummary.positive() = subject.contains("pozyt", true) || subject.contains("positive", true) || subject.contains("pochwa", true)
+    fun MessageSummary.negative() = subject.contains("negat", true)
+    val visible = when (filter) {
+        1 -> remarks.filter { it.positive() }
+        2 -> remarks.filter { it.negative() }
+        else -> remarks
+    }
+    Column(Modifier.fillMaxSize()) {
+        ScreenTopBar(lang.text("Remarks", "Uwagi"), back = true, onBack = onBack, onRefresh = viewModel::sync, refreshing = ui.syncing)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = filter == 0, onClick = { filter = 0 }, label = { Text(lang.text("All", "Wszystkie") + " (${remarks.size})") })
+            FilterChip(selected = filter == 1, onClick = { filter = 1 }, label = { Text(lang.text("Positive", "Pozytywne") + " (${remarks.count { it.positive() }})") })
+            FilterChip(selected = filter == 2, onClick = { filter = 2 }, label = { Text(lang.text("Negative", "Negatywne") + " (${remarks.count { it.negative() }})") })
+        }
+        LazyColumn(state = rememberPersistedListState("remarks"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (visible.isEmpty()) item { EmptyState(lang.text("No remarks", "Brak uwag"), lang.text("Nothing to show for this filter.", "Brak wpisów dla tego filtra."), Icons.Default.NoteAlt) }
+            items(visible, key = { it.id }) { remark ->
+                val tint = when {
+                    remark.positive() -> Color(0xFF2E8B57)
+                    remark.negative() -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.NoteAlt, contentDescription = null, tint = tint)
+                            Spacer(Modifier.width(8.dp))
+                            Text(remark.subject, fontWeight = FontWeight.SemiBold, color = tint, modifier = Modifier.weight(1f))
+                            Text(remark.date, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text(remark.sender, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (remark.content.isNotBlank()) Text(remark.content)
+                    }
+                }
+            }
         }
     }
 }
@@ -1355,9 +1981,11 @@ private fun MoreScreen(ui: SchoolUiState, viewModel: SchoolViewModel, open: (Rou
         }
     }
     val luckyDate = LocalDate.now().format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()))
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    val appVersion = remember { runCatching { appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName }.getOrNull().orEmpty() }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(lang.text("More", "Więcej"), onRefresh = viewModel::sync, refreshing = ui.syncing)
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(state = rememberPersistedListState("more"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { StudentInfoCard(ui) }
             item {
                 Card(
@@ -1393,12 +2021,13 @@ private fun MoreScreen(ui: SchoolUiState, viewModel: SchoolViewModel, open: (Rou
                     }
                 }
             }
-            item { MoreRow(Icons.Default.Assignment, lang.text("Homework", "Prace domowe"), lang.text("Assignments and tests", "Zadania i sprawdziany")) { open(Route.HOMEWORK) } }
+            item { MoreRow(Icons.AutoMirrored.Filled.Assignment, lang.text("Homework", "Prace domowe"), lang.text("Assignments and tests", "Zadania i sprawdziany")) { open(Route.HOMEWORK) } }
+            item { MoreRow(Icons.Default.CalendarMonth, lang.text("Calendar", "Terminarz"), lang.text("Upcoming tests and deadlines by date", "Nadchodzące sprawdziany i terminy wg dat")) { open(Route.CALENDAR) } }
             item { MoreRow(Icons.Default.Info, lang.text("Announcements", "Ogłoszenia"), lang.text("School announcements", "Ogłoszenia szkolne")) { openMessageFolder(MessageFolder.ANNOUNCEMENTS) } }
-            item { MoreRow(Icons.Default.NoteAlt, lang.text("Notes", "Uwagi"), lang.text("Teacher notes", "Uwagi nauczycieli")) { openMessageFolder(MessageFolder.NOTES) } }
+            item { MoreRow(Icons.Default.NoteAlt, lang.text("Remarks", "Uwagi"), lang.text("Positive and negative teacher remarks", "Uwagi pozytywne i negatywne od nauczycieli")) { open(Route.REMARKS) } }
             item { MoreRow(Icons.Default.EventAvailable, lang.text("Attendance", "Frekwencja"), lang.text("Presence and absences", "Obecności i nieobecności")) { open(Route.ATTENDANCE) } }
             item { MoreRow(Icons.Default.Settings, lang.text("Settings", "Ustawienia"), lang.text("Language, appearance, and sync", "Język, wygląd i synchronizacja")) { open(Route.SETTINGS) } }
-            item { MoreRow(Icons.Default.Info, lang.text("About LibreCap", "O LibreCap"), "LibreCap 1.3.0") { aboutUpdateCheckRequested = true; viewModel.checkForUpdates() } }
+            item { MoreRow(Icons.Default.Info, lang.text("About LibreCap", "O LibreCap"), "LibreCap " + appVersion.substringBefore("-")) { aboutUpdateCheckRequested = true; viewModel.checkForUpdates() } }
         }
     }
     if (showAboutUpdateResult) {
@@ -1454,54 +2083,271 @@ private fun ProfileField(label: String, value: String, modifier: Modifier, langu
 
 @Composable
 private fun MoreRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Icon(icon, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(14.dp)); Column { Text(title, fontWeight = FontWeight.SemiBold); Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } } }
+    AppCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Icon(icon, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(14.dp)); Column { Text(title, fontWeight = FontWeight.SemiBold); Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } } }
 }
 
 @Composable
 private fun SettingsScreen(ui: SchoolUiState, viewModel: SchoolViewModel, close: () -> Unit) {
     val lang = ui.language
+    val context = androidx.compose.ui.platform.LocalContext.current
     val uriHandler = LocalUriHandler.current
-    var aboutUpdateCheckRequested by rememberSaveable { mutableStateOf(false) }
-    var showAboutUpdateResult by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(aboutUpdateCheckRequested, ui.checkingForUpdates) {
-        if (aboutUpdateCheckRequested && !ui.checkingForUpdates) {
-            aboutUpdateCheckRequested = false
-            showAboutUpdateResult = true
+    val darkNow = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    var freedText by rememberSaveable { mutableStateOf<String?>(null) }
+    var updateRequested by rememberSaveable { mutableStateOf(false) }
+    var showUpdateResult by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(updateRequested, ui.checkingForUpdates) {
+        if (updateRequested && !ui.checkingForUpdates) {
+            updateRequested = false
+            showUpdateResult = true
         }
     }
+    val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted -> viewModel.setNotificationsEnabled(granted) }
+    val versionName = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty() }
+    val syncChoices = listOf(15, 30, 45, 60)
+    val backgroundChoices = listOf(30, 60, 120)
+
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(lang.text("Settings", "Ustawienia"), true, close)
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            item { Text(lang.text("Appearance", "Wygląd"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
-            item { SettingChoices(listOf(lang.text("System", "Systemowy"), lang.text("Light", "Jasny"), lang.text("Dark", "Ciemny")), ui.appearance.ordinal, listOf(Icons.Default.DarkMode, Icons.Default.LightMode, Icons.Default.DarkMode)) { viewModel.setAppearance(AppAppearance.entries[it]) } }
-            item { Text(lang.text("Language", "Język"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
-            item { SettingChoices(listOf("English", "Polski"), ui.language.ordinal, listOf(Icons.Default.Language, Icons.Default.Language)) { viewModel.setLanguage(AppLanguage.entries[it]) } }
-            item { Divider() }
-            item { Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(lang.text("Automatic sync", "Automatyczna synchronizacja"), fontWeight = FontWeight.SemiBold); Text(lang.text("Refresh school data every 45 minutes while the app is open.", "Odświeżaj dane co 45 minut, gdy aplikacja jest otwarta."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }; Switch(checked = ui.automaticSync, onCheckedChange = viewModel::setAutomaticSync) } }
-            item { Text(lang.text("Connection", "Połączenie"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
-            item { Text(lang.text("LibreCap connects directly to Librus and keeps school data cached locally. No LibreCap server is required.", "LibreCap łączy się bezpośrednio z Librusem i przechowuje dane lokalnie. Serwer LibreCap nie jest wymagany."), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            item { Button(onClick = viewModel::logout, modifier = Modifier.fillMaxWidth()) { Text(lang.text("Sign out", "Wyloguj się")) } }
+        LazyColumn(state = rememberPersistedListState("settings"), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            item {
+                SettingsCard(Icons.Default.Palette, lang.text("Appearance", "Wygląd"), Modifier.appear(0)) {
+                    SettingLabel(lang.text("Theme", "Motyw"))
+                    ChoiceChips(
+                        listOf(lang.text("System", "Systemowy"), lang.text("Light", "Jasny"), lang.text("Dark", "Ciemny")),
+                        ui.appearance.ordinal
+                    ) { viewModel.setAppearance(AppAppearance.entries[it]) }
+                    SettingSwitchRow(
+                        lang.text("Pure black (AMOLED)", "Czarny AMOLED"),
+                        lang.text("Darker background that saves battery on OLED screens.", "Ciemniejsze tło, które oszczędza baterię na ekranach OLED."),
+                        ui.amoled,
+                        enabled = darkNow
+                    ) { viewModel.setAmoled(it) }
+                    SettingLabel(lang.text("Accent colour", "Kolor akcentu"))
+                    AccentPicker(ui.accent, darkNow) { viewModel.setAccent(it) }
+                    SettingLabel(lang.text("Animations", "Animacje"))
+                    ChoiceChips(
+                        listOf(lang.text("Full", "Pełne"), lang.text("Reduced", "Mniej"), lang.text("Off", "Brak")),
+                        ui.motion.ordinal
+                    ) { viewModel.setMotion(MotionLevel.entries[it]) }
+                }
+            }
+            item {
+                SettingsCard(Icons.Default.Language, lang.text("Language", "Język"), Modifier.appear(1)) {
+                    ChoiceChips(listOf("English", "Polski"), ui.language.ordinal) { viewModel.setLanguage(AppLanguage.entries[it]) }
+                }
+            }
+            item {
+                SettingsCard(Icons.Default.Sync, lang.text("Synchronisation", "Synchronizacja"), Modifier.appear(2)) {
+                    SettingSwitchRow(
+                        lang.text("Automatic sync", "Automatyczna synchronizacja"),
+                        lang.text("Refresh school data while the app is open.", "Odświeżaj dane, gdy aplikacja jest otwarta."),
+                        ui.automaticSync
+                    ) { viewModel.setAutomaticSync(it) }
+                    androidx.compose.animation.AnimatedVisibility(visible = ui.automaticSync) {
+                        Column {
+                            SettingLabel(lang.text("Refresh every", "Odświeżaj co"))
+                            ChoiceChips(
+                                syncChoices.map { if (it == 60) "1 h" else "$it min" },
+                                syncChoices.indexOf(ui.syncIntervalMinutes).coerceAtLeast(0)
+                            ) { viewModel.setSyncInterval(syncChoices[it]) }
+                        }
+                    }
+                }
+            }
+            item {
+                SettingsCard(Icons.Default.Notifications, lang.text("Notifications", "Powiadomienia"), Modifier.appear(3)) {
+                    SettingSwitchRow(
+                        lang.text("Background notifications", "Powiadomienia w tle"),
+                        lang.text("Check Librus in the background and notify about new items.", "Sprawdzaj Librusa w tle i powiadamiaj o nowościach."),
+                        ui.notificationsEnabled
+                    ) { on ->
+                        if (on && !NotificationSync.hasPermission(context)) permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        else viewModel.setNotificationsEnabled(on)
+                    }
+                    androidx.compose.animation.AnimatedVisibility(visible = ui.notificationsEnabled) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            SettingLabel(lang.text("Check in the background every", "Sprawdzaj w tle co"))
+                            ChoiceChips(
+                                backgroundChoices.map { if (it >= 60) "${it / 60} h" else "$it min" },
+                                backgroundChoices.indexOf(ui.backgroundMinutes).coerceAtLeast(0)
+                            ) { viewModel.setBackgroundMinutes(backgroundChoices[it]) }
+                            SettingSwitchRow(
+                                lang.text("Quiet hours", "Cisza nocna"),
+                                lang.text("No notifications between 22:00 and 07:00.", "Brak powiadomień od 22:00 do 07:00."),
+                                ui.quietHours
+                            ) { viewModel.setQuietHours(it) }
+                            SettingLabel(lang.text("Notify about", "Powiadamiaj o"))
+                            NotifyCategory.entries.forEach { category ->
+                                SettingSwitchRow(lang.text(category.en, category.pl), null, category in ui.notifyCategories) { viewModel.setNotifyCategory(category, it) }
+                            }
+                            OutlinedButton(onClick = { NotificationSync.runNow(context) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                                Text(lang.text("Check now", "Sprawdź teraz"))
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                SettingsCard(Icons.Default.Storage, lang.text("Data and account", "Dane i konto"), Modifier.appear(4)) {
+                    Text(
+                        lang.text(
+                            "LibreCap connects directly to Librus and keeps school data cached on this device. No LibreCap server is involved.",
+                            "LibreCap łączy się bezpośrednio z Librusem i trzyma dane w pamięci tego urządzenia. Nie używa żadnego serwera LibreCap."
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            val bytes = viewModel.clearAttachmentCache()
+                            freedText = lang.text("Freed %.1f MB", "Zwolniono %.1f MB").format(bytes / 1048576.0)
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    ) { Text(lang.text("Clear downloaded attachments", "Wyczyść pobrane załączniki")) }
+                    androidx.compose.animation.AnimatedVisibility(visible = freedText != null) {
+                        Text(freedText.orEmpty(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary)
+                    }
+                    Button(
+                        onClick = viewModel::logout,
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer),
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                    ) { Text(lang.text("Sign out", "Wyloguj się")) }
+                }
+            }
+            item {
+                SettingsCard(Icons.Default.Info, lang.text("About", "O aplikacji"), Modifier.appear(5)) {
+                    DetailRow(lang.text("Version", "Wersja"), versionName)
+                    OutlinedButton(
+                        onClick = { updateRequested = true; viewModel.checkForUpdates() },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(lang.text("Check for updates", "Sprawdź aktualizacje")) }
+                }
+            }
+        }
+    }
+    if (showUpdateResult) {
+        UpdateDialog(
+            release = ui.availableUpdate,
+            language = lang,
+            onDismiss = { showUpdateResult = false },
+            onInstall = {
+                showUpdateResult = false
+                ui.availableUpdate?.let { uriHandler.openUri(it.installUrl) }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SettingsCard(icon: ImageVector, title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Card(modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+                    Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Text(title, style = MaterialTheme.typography.titleLarge)
+            }
+            Spacer(Modifier.height(2.dp))
+            content()
         }
     }
 }
 
 @Composable
-private fun SettingChoices(labels: List<String>, selected: Int, icons: List<ImageVector>, onSelect: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { labels.forEachIndexed { index, label -> FilterChip(selected = selected == index, onClick = { onSelect(index) }, label = { Text(label) }, leadingIcon = { Icon(icons[index], null, Modifier.size(18.dp)) }) } }
+private fun SettingLabel(text: String) {
+    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+}
+
+@Composable
+private fun SettingSwitchRow(title: String, subtitle: String?, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = .4f))
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
+    }
+}
+
+@Composable
+private fun ChoiceChips(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        labels.forEachIndexed { index, label ->
+            FilterChip(selected = selected == index, onClick = { onSelect(index) }, label = { Text(label) })
+        }
+    }
+}
+
+@Composable
+private fun AccentPicker(selected: AccentColor, dark: Boolean, onSelect: (AccentColor) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(vertical = 4.dp)) {
+        AccentColor.entries.forEach { accent ->
+            val isSelected = accent == selected
+            val scale by animateFloatAsState(if (isSelected) 1.12f else 1f, spring(dampingRatio = 0.55f, stiffness = 500f), label = "accent-scale")
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .graphicsLayer { scaleX = scale; scaleY = scale }
+                    .clip(CircleShape)
+                    .background(accentPreview(accent, dark))
+                    .then(if (isSelected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
+                    .clickable { onSelect(accent) },
+                contentAlignment = Alignment.Center
+            ) {
+                androidx.compose.animation.AnimatedVisibility(visible = isSelected, enter = fadeIn(tween(160)), exit = fadeOut(tween(100))) {
+                    Icon(Icons.Default.Check, null, tint = Color.Black.copy(alpha = .75f))
+                }
+            }
+        }
+    }
 }
 
 @Composable
 private fun NoteEditor(id: String, ui: SchoolUiState, viewModel: SchoolViewModel) {
+    val lang = ui.language
     val existing = viewModel.note(id)
     var text by remember(id) { mutableStateOf(existing?.text.orEmpty()) }
     var reminds by remember(id) { mutableStateOf(existing?.reminds == true) }
     var noLongerRelevant by remember(id) { mutableStateOf(existing?.isNoLongerRelevant == true) }
     var saved by remember(id) { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 8.dp)) {
-        OutlinedTextField(value = text, onValueChange = { text = it; saved = false }, label = { Text(ui.language.text("Private note", "Prywatna notatka")) }, modifier = Modifier.fillMaxWidth(), minLines = 3)
-        Row(verticalAlignment = Alignment.CenterVertically) { Text(ui.language.text("Remind me", "Przypomnij mi"), Modifier.weight(1f)); Switch(checked = reminds, onCheckedChange = { reminds = it; saved = false }) }
-        Row(verticalAlignment = Alignment.CenterVertically) { Text(ui.language.text("No longer relevant", "Nieaktualne"), Modifier.weight(1f)); Switch(checked = noLongerRelevant, onCheckedChange = { noLongerRelevant = it; saved = false }) }
-        Row(verticalAlignment = Alignment.CenterVertically) { Button(onClick = { viewModel.saveNote(id, text, reminds, noLongerRelevant); saved = true }) { Text(ui.language.text("Save note", "Zapisz notatkę")) }; if (saved) Text(ui.language.text("Saved", "Zapisano"), color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 12.dp)) }
+    val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            DetailSectionTitle(lang.text("Private note", "Prywatna notatka"), Icons.Default.NoteAlt)
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it; saved = false },
+                placeholder = { Text(lang.text("Write something to remember…", "Napisz coś, żeby zapamiętać…")) },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 3,
+                shape = RoundedCornerShape(16.dp)
+            )
+            SettingSwitchRow(
+                lang.text("Remind me", "Przypomnij mi"),
+                if (viewModel.hasHomework(id)) lang.text("Notification the evening before at 18:00", "Powiadomienie dzień wcześniej o 18:00") else null,
+                reminds
+            ) {
+                reminds = it; saved = false
+                if (it && !NotificationSync.hasPermission(appContext)) permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+            SettingSwitchRow(lang.text("No longer relevant", "Nieaktualne"), null, noLongerRelevant) { noLongerRelevant = it; saved = false }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    onClick = { viewModel.saveNote(id, text, reminds, noLongerRelevant); saved = true },
+                    shape = RoundedCornerShape(28.dp),
+                    modifier = Modifier.weight(1f).height(50.dp)
+                ) { Text(lang.text("Save note", "Zapisz notatkę")) }
+                if (saved) {
+                    Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.padding(start = 14.dp).size(22.dp))
+                    Text(lang.text("Saved", "Zapisano"), color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 6.dp))
+                }
+            }
+        }
     }
 }
 
@@ -1516,7 +2362,22 @@ private fun EmptyState(title: String, message: String, icon: ImageVector) {
 }
 
 private fun findLesson(data: CachedSchoolData, id: String): TimetableLesson? = data.timetable?.days?.values?.flatten()?.firstOrNull { it.id == id }
-private fun List<GradeRecord>.numericAverage(): Double? = mapNotNull { it.numericValue }.averageOrNull()
+private fun List<GradeRecord>.numericAverage(): Double? = filter { it.countsTowardAverage }.mapNotNull { it.numericValue }.averageOrNull()
 private fun List<GradeRecord>.averageAcrossSubjects(): Double? =
     groupBy { it.subject }.values.mapNotNull { it.numericAverage() }.averageOrNull()
+private fun List<GradeRecord>.weightedAverage(): Double? {
+    val rated = filter { it.countsTowardAverage && it.numericWeight != null }
+    val totalWeight = rated.sumOf { it.numericWeight ?: 0.0 }
+    if (totalWeight <= 0.0) return null
+    return rated.sumOf { (it.numericValue ?: 0.0) * (it.numericWeight ?: 0.0) } / totalWeight
+}
+private fun List<GradeRecord>.weightedAcrossSubjects(): Double? =
+    groupBy { it.subject }.values.mapNotNull { it.weightedAverage() }.averageOrNull()
+private fun GradeRecord.kindLabel(language: AppLanguage): String = when {
+    isFinal -> language.text("Final", "Końcowa")
+    isSemester -> language.text("Semester", "Śródroczna")
+    isPredicted -> language.text("Predicted", "Przewidywana")
+    category.contains("zachowan", ignoreCase = true) || category.contains("behav", ignoreCase = true) -> language.text("Behaviour", "Zachowanie")
+    else -> ""
+}
 private fun List<Double>.averageOrNull(): Double? = if (isEmpty()) null else average()

@@ -46,6 +46,14 @@ data class GradeRecord(
             }
             return normalized.toDoubleOrNull()
         }
+    /** Positive numeric weight, or null for "none"/unknown. */
+    val numericWeight: Double?
+        get() = weight.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }
+    /** Ordinary grades feed the averages; final, semester and unreadable values do not. */
+    val countsTowardAverage: Boolean
+        get() = !isFinal && !isSemester && numericValue != null
+    val isPredicted: Boolean
+        get() = category.lowercase().let { it.contains("przewid") || it.contains("predicted") }
     fun belongsTo(semesterFilter: GradeSemester): Boolean {
         if (semesterFilter == GradeSemester.ALL) return true
         val lower = semester.lowercase()
@@ -240,6 +248,8 @@ data class CachedSchoolData(
 
 enum class AppLanguage { ENGLISH, POLISH }
 enum class AppAppearance { SYSTEM, LIGHT, DARK }
+enum class AccentColor { BLUE, VIOLET, GREEN, ROSE, ORANGE }
+enum class MotionLevel { FULL, REDUCED, OFF }
 enum class GradeSemester { FIRST, SECOND, ALL }
 
 fun String.toMinutes(): Int? {

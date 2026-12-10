@@ -1,0 +1,5 @@
+# Baseline profile: ahead-of-time compile all of the app's own code (Compose UI, client, view model)
+# so the first frames of every screen do not run through the interpreter.
+HSPLcom/filiplopes/librecap/**->**(**)**
+HSPLcom/filiplopes/librecap/**-><init>(**)V
+Lcom/filiplopes/librecap/**;

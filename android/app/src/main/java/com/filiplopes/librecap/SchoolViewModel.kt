@@ -46,8 +46,19 @@ data class SchoolUiState(
     val messageActionError: String? = null,
     val messageActionSuccess: Boolean = false,
     val scheduleLoading: Boolean = false,
-    val scheduleError: String? = null
+    val scheduleError: String? = null,
+    val notificationsEnabled: Boolean = false,
+    val notifyCategories: Set<NotifyCategory> = NotifyCategory.entries.toSet(),
+    val doneHomework: Set<String> = emptySet(),
+    val amoled: Boolean = false,
+    val accent: AccentColor = AccentColor.BLUE,
+    val motion: MotionLevel = MotionLevel.FULL,
+    val syncIntervalMinutes: Int = 45,
+    val quietHours: Boolean = false,
+    val backgroundMinutes: Int = 60
 )
+
+data class MessageDraft(val recipientName: String = "", val subject: String = "", val content: String = "")
 
 class SchoolViewModel(application: Application) : AndroidViewModel(application) {
     private val context = application.applicationContext
@@ -75,8 +86,11 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         private set
     var currentMessage = androidx.compose.runtime.mutableStateOf<MessageDetail?>(null)
         private set
+    var draft = androidx.compose.runtime.mutableStateOf<MessageDraft?>(null)
+        private set
 
     init {
+        NotificationSync.schedule(context)
         checkForUpdates()
         val saved = credentials.load()
         if (saved != null) {
@@ -179,7 +193,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
                 it.copy(
                     ready = true,
                     syncing = false,
-                    error = "Librus is taking too long. Showing saved data. Try again later."
+                    error = tr("Librus is taking too long. Showing saved data. Try again later.")
                 )
             }
         }
@@ -282,6 +296,8 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
 
         refreshed = refreshed.copy(lastSync = Instant.now().toString())
         val savedLocally = localStore.save(refreshed)
+        NotificationSync.markSeen(context, refreshed)
+        PlanWidget.refresh(context)
         val displayError = firstError?.takeIf { refreshedSections == 0 || it.isSessionExpired() }?.let {
             friendlyError(
                 it,
@@ -430,6 +446,8 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         timetableJob?.cancel()
         credentials.clear()
         localStore.clear()
+        NotificationSync.reset(context)
+        PlanWidget.refresh(context)
         update {
             it.copy(
                 ready = true,
@@ -455,6 +473,89 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         if (text.isNotBlank() || reminds || noLongerRelevant) updated += SchoolNote(id, text, reminds, noLongerRelevant)
         preferences.edit().putString("notes", com.google.gson.Gson().toJson(updated)).apply()
         update { it.copy(notes = updated) }
+        state.value.data.homeworks.firstOrNull { it.id == id }?.let { homework ->
+            if (reminds && !noLongerRelevant) Reminders.schedule(context, homework) else Reminders.cancel(context, id)
+        }
+    }
+
+    fun hasHomework(id: String): Boolean = state.value.data.homeworks.any { it.id == id }
+
+    fun setHomeworkDone(id: String, done: Boolean) {
+        val updated = if (done) state.value.doneHomework + id else state.value.doneHomework - id
+        preferences.edit().putStringSet("done_homework", updated).apply()
+        update { it.copy(doneHomework = updated) }
+    }
+
+    /** The list shows truncated subjects ("..."); prefer the full subject of the opened message. */
+    private fun fullSubject(summary: MessageSummary): String =
+        currentMessage.value?.subject?.trim()?.takeIf { it.isNotBlank() && it != "Message" } ?: summary.subject.trim()
+
+    fun startReply(summary: MessageSummary) {
+        val subject = fullSubject(summary)
+        draft.value = MessageDraft(
+            recipientName = summary.sender,
+            subject = if (subject.startsWith("Re:", ignoreCase = true)) subject else "Re: $subject"
+        )
+    }
+
+    fun startForward(summary: MessageSummary) {
+        val subject = fullSubject(summary)
+        val body = currentMessage.value?.content.orEmpty().ifBlank { summary.content }
+        draft.value = MessageDraft(
+            subject = if (subject.startsWith("Fwd:", ignoreCase = true)) subject else "Fwd: $subject",
+            content = "\n\n--- ${summary.sender}, ${summary.date} ---\n$body"
+        )
+    }
+
+    fun clearDraft() { draft.value = null }
+
+    /** Downloads an attachment to the app cache and opens it (or shares it) through a FileProvider. */
+    fun openAttachment(summary: MessageSummary, attachment: MessageAttachment, share: Boolean) {
+        val activeClient = client
+        if (activeClient == null) {
+            update { it.copy(attachmentError = tr("Your Librus session is not ready. Try syncing and send again.")) }
+            return
+        }
+        update { it.copy(downloadingAttachmentId = attachment.id, attachmentError = null) }
+        viewModelScope.launch {
+            try {
+                val uri = withContext(Dispatchers.IO) {
+                    val bytes = activeClient.fetchMessageAttachment(summary.id, summary.folder, attachment)
+                    val directory = java.io.File(context.cacheDir, "attachments").apply { mkdirs() }
+                    directory.listFiles()?.forEach { it.delete() }
+                    val safeName = attachment.name.replace(Regex("[^\\p{L}\\p{N}._ -]"), "_").trim('.', ' ').ifBlank { "attachment" }
+                    val file = java.io.File(directory, safeName).apply { writeBytes(bytes) }
+                    androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".files", file)
+                }
+                val mime = attachment.mimeType.ifBlank { "application/octet-stream" }
+                val intent = if (share) {
+                    Intent.createChooser(
+                        Intent(Intent.ACTION_SEND).apply {
+                            type = mime
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        },
+                        attachment.name
+                    )
+                } else {
+                    Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, mime)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                }
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                try {
+                    context.startActivity(intent)
+                } catch (_: ActivityNotFoundException) {
+                    update { it.copy(attachmentError = if (it.language == AppLanguage.POLISH) "Brak aplikacji do otwarcia tego pliku. Użyj Udostępnij." else "No app can open this file. Use Share instead.") }
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                update { it.copy(attachmentError = friendlyError(error, "Could not download this attachment. Try again.")) }
+            } finally {
+                update { it.copy(downloadingAttachmentId = null) }
+            }
+        }
     }
 
     fun note(id: String): SchoolNote? = state.value.notes.firstOrNull { it.id == id }
@@ -567,13 +668,34 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
     }
     fun setLanguage(language: AppLanguage) { preferences.edit().putString("language", language.name).apply(); update { it.copy(language = language) } }
     fun setAppearance(appearance: AppAppearance) { preferences.edit().putString("appearance", appearance.name).apply(); update { it.copy(appearance = appearance) } }
+    fun setNotificationsEnabled(enabled: Boolean) {
+        NotificationSync.setEnabled(context, enabled)
+        update { it.copy(notificationsEnabled = enabled) }
+    }
+    fun setNotifyCategory(category: NotifyCategory, enabled: Boolean) {
+        NotificationSync.setCategoryEnabled(context, category, enabled)
+        update { it.copy(notifyCategories = if (enabled) it.notifyCategories + category else it.notifyCategories - category) }
+    }
+    fun setAmoled(enabled: Boolean) { preferences.edit().putBoolean("amoled", enabled).apply(); update { it.copy(amoled = enabled) } }
+    fun setAccent(accent: AccentColor) { preferences.edit().putString("accent", accent.name).apply(); update { it.copy(accent = accent) } }
+    fun setMotion(motion: MotionLevel) { preferences.edit().putString("motion", motion.name).apply(); update { it.copy(motion = motion) } }
+    fun setSyncInterval(minutes: Int) { preferences.edit().putInt("sync_minutes", minutes).apply(); update { it.copy(syncIntervalMinutes = minutes) }; startAutomaticSync() }
+    fun setQuietHours(enabled: Boolean) { NotificationSync.setQuietHours(context, enabled); update { it.copy(quietHours = enabled) } }
+    fun setBackgroundMinutes(minutes: Int) { NotificationSync.setBackgroundMinutes(context, minutes); update { it.copy(backgroundMinutes = minutes) } }
+    /** Deletes downloaded attachment copies; returns the number of bytes freed. */
+    fun clearAttachmentCache(): Long {
+        val directory = java.io.File(context.cacheDir, "attachments")
+        val size = directory.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        directory.deleteRecursively()
+        return size
+    }
     fun setAutomaticSync(enabled: Boolean) { preferences.edit().putBoolean("automatic_sync", enabled).apply(); update { it.copy(automaticSync = enabled) }; startAutomaticSync() }
 
     private fun startAutomaticSync() {
         automaticJob?.cancel()
         automaticJob = viewModelScope.launch {
             while (isActive) {
-                delay(45 * 60 * 1000L)
+                delay(state.value.syncIntervalMinutes.coerceAtLeast(5) * 60 * 1000L)
                 if (state.value.automaticSync && state.value.authenticated && !state.value.syncing) {
                     if (client == null) retry() else syncInternal(generation)
                 }
@@ -587,13 +709,31 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun Throwable?.isInvalidCredentials(): Boolean = this is LibrusClientError && kind == LibrusErrorKind.INVALID_CREDENTIALS
 
-    private fun friendlyError(error: Throwable, fallback: String, hasCachedData: Boolean = false): String = when {
-        error is LibrusClientError && error.kind == LibrusErrorKind.UNAVAILABLE && hasCachedData ->
+    private fun friendlyError(error: Throwable, fallback: String, hasCachedData: Boolean = false): String = tr(when {
+        error is LibrusClientError && error.kind == LibrusErrorKind.UNAVAILABLE && hasCachedData && error.message?.contains("maintenance") != true ->
             "Librus is temporarily unavailable. Showing saved data from your last sync. Try again later."
         error is LibrusClientError -> error.message ?: fallback
         error is UnknownHostException -> "No internet connection. Check your network and try again."
         error is SocketTimeoutException -> "Librus took too long to respond. Check your connection and try again."
+        error is java.io.IOException -> "No internet connection. Check your network and try again."
         else -> error.message?.takeIf { it.isNotBlank() } ?: fallback
+    })
+
+    /** Polish versions of the error texts users see most often; anything else stays as written. */
+    private fun tr(message: String): String {
+        if (state.value.language != AppLanguage.POLISH) return message
+        return when (message) {
+            "Librus is temporarily unavailable. Showing saved data from your last sync. Try again later." ->
+                "Librus jest chwilowo niedostępny. Pokazuję zapisane dane z ostatniej synchronizacji. Spróbuj później."
+            "No internet connection. Check your network and try again." -> "Brak połączenia z internetem. Sprawdź sieć i spróbuj ponownie."
+            "Librus took too long to respond. Check your connection and try again." -> "Librus zbyt długo odpowiada. Sprawdź połączenie i spróbuj ponownie."
+            "Your Librus session expired. LibreCap will try to sign in again." -> "Sesja Librusa wygasła. LibreCap spróbuje zalogować się ponownie."
+            "Librus is in a maintenance break. Try again later." -> "Librus ma przerwę techniczną. Spróbuj później."
+            "Librus is temporarily limiting requests. Wait a moment and try again." -> "Librus chwilowo ogranicza zapytania. Poczekaj chwilę i spróbuj ponownie."
+            "Librus is taking too long. Showing saved data. Try again later." -> "Librus odpowiada zbyt wolno. Pokazuję zapisane dane. Spróbuj później."
+            "Please sign in again." -> "Zaloguj się ponownie."
+            else -> message
+        }
     }
 
     private fun loadInitial(): SchoolUiState {
@@ -606,7 +746,16 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
             notes = notes,
             language = runCatching { AppLanguage.valueOf(preferences.getString("language", AppLanguage.ENGLISH.name)!!) }.getOrDefault(AppLanguage.ENGLISH),
             appearance = runCatching { AppAppearance.valueOf(preferences.getString("appearance", AppAppearance.SYSTEM.name)!!) }.getOrDefault(AppAppearance.SYSTEM),
-            automaticSync = preferences.getBoolean("automatic_sync", true)
+            automaticSync = preferences.getBoolean("automatic_sync", true),
+            notificationsEnabled = NotificationSync.isEnabled(context),
+            notifyCategories = NotifyCategory.entries.filter { NotificationSync.isCategoryEnabled(context, it) }.toSet(),
+            doneHomework = preferences.getStringSet("done_homework", emptySet()).orEmpty().toSet(),
+            amoled = preferences.getBoolean("amoled", false),
+            accent = runCatching { AccentColor.valueOf(preferences.getString("accent", AccentColor.BLUE.name)!!) }.getOrDefault(AccentColor.BLUE),
+            motion = runCatching { MotionLevel.valueOf(preferences.getString("motion", MotionLevel.FULL.name)!!) }.getOrDefault(MotionLevel.FULL),
+            syncIntervalMinutes = preferences.getInt("sync_minutes", 45),
+            quietHours = NotificationSync.isQuietHoursEnabled(context),
+            backgroundMinutes = NotificationSync.backgroundMinutes(context)
         )
     }
 }

@@ -24,10 +24,11 @@ data class AppRelease(
         get() = name?.trim()?.takeIf { it.isNotEmpty() } ?: tagName
 
     val installUrl: String
-        get() = assets.firstOrNull { it.name.equals("LibreCap-Android-debug.apk", ignoreCase = true) }?.browserDownloadUrl
+        get() = (assets.firstOrNull { it.name.equals("LibreCap-Android-debug.apk", ignoreCase = true) }?.browserDownloadUrl
             ?: assets.firstOrNull {
                 it.name.endsWith(".apk", ignoreCase = true) && !it.name.contains("unsigned", ignoreCase = true)
-            }?.browserDownloadUrl
+            }?.browserDownloadUrl)
+            ?.takeIf { it.startsWith("https://github.com/") }
             ?: htmlUrl
 }
 

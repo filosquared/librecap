@@ -12,7 +12,12 @@ It includes:
 - grade filtering by first/second semester, tappable timetable lessons, and
   private notes/reminders;
 - received/sent/announcements/notes message categories;
-- Polish and English UI, System/Light/Dark appearance, and 45-minute sync;
+- Polish and English UI, System/Light/Dark (and pure-black AMOLED) appearance,
+  five accent colours, adjustable animations and sync interval;
+- background notifications (per category, optional quiet hours; lock-screen
+  content is hidden), a calendar, message reply/forward/search, attachment
+  download, grade details with weighted averages, attendance statistics,
+  remarks, homework reminders, and a home-screen widget;
 - a startup release check against the public LibreCap GitHub releases; when a
   newer stable version is found, Home offers a link to its release page.
 
@@ -35,9 +40,23 @@ cd ..
 ./tools/build-android.sh
 ```
 
-The release APK is intentionally unsigned in this repository. Sign it with
-your own Android keystore before distributing it through Google Play or to
-other devices.
+The repository contains no signing keys. To produce an installable release APK,
+create your own keystore (keep it and its passwords backed up and out of Git:
+losing it means installed copies can no longer be updated) and describe it in
+`android/keystore.properties`, which is git-ignored:
+
+```properties
+storeFile=C:/path/to/your-release.jks
+storePassword=...
+keyAlias=...
+keyPassword=...
+```
+
+`./gradlew :app:assembleRelease` then writes a signed, shrunk
+`app/build/outputs/apk/release/app-release.apk`. Without `keystore.properties`
+the same build produces an unsigned APK, which Android will not install.
+The `debug` and `fast` variants install as `com.filiplopes.librecap.dev` and
+must not be distributed.
 
 The update checker only compares the installed version with the latest stable
 GitHub release. It does not access Librus credentials or school data and does
