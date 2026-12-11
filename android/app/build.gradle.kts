@@ -31,8 +31,8 @@ android {
         applicationId = "com.filiplopes.librecap"
         minSdk = 26
         targetSdk = 34
-        versionCode = 6
-        versionName = "1.4.0"
+        versionCode = 7
+        versionName = "1.4.1"
     }
 
     buildTypes {

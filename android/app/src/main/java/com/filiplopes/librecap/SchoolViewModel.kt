@@ -93,7 +93,11 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         NotificationSync.schedule(context)
         checkForUpdates()
         val saved = credentials.load()
-        if (saved != null) {
+        if (saved != null && state.value.data.profile != null && isDataFresh()) {
+            // Cached data is younger than the sync interval: open instantly, no login or network.
+            // The session is restored lazily by sync()/retry() or the periodic job.
+            state.value = state.value.copy(username = saved.username, ready = true, authenticated = true, syncing = false)
+        } else if (saved != null) {
             state.value = state.value.copy(
                 username = saved.username,
                 ready = false,
@@ -691,11 +695,24 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
     }
     fun setAutomaticSync(enabled: Boolean) { preferences.edit().putBoolean("automatic_sync", enabled).apply(); update { it.copy(automaticSync = enabled) }; startAutomaticSync() }
 
+    private fun millisSinceLastSync(): Long {
+        val last = state.value.data.lastSync?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return Long.MAX_VALUE
+        return (System.currentTimeMillis() - last.toEpochMilli()).coerceAtLeast(0L)
+    }
+
+    private fun isDataFresh(): Boolean =
+        millisSinceLastSync() < state.value.syncIntervalMinutes.coerceAtLeast(5) * 60 * 1000L
+
     private fun startAutomaticSync() {
         automaticJob?.cancel()
         automaticJob = viewModelScope.launch {
+            var first = true
             while (isActive) {
-                delay(state.value.syncIntervalMinutes.coerceAtLeast(5) * 60 * 1000L)
+                val interval = state.value.syncIntervalMinutes.coerceAtLeast(5) * 60 * 1000L
+                // First wait counts from the last successful sync; later waits are a full interval.
+                val untilDue = if (first) (interval - millisSinceLastSync()).coerceIn(5_000L, interval) else interval
+                first = false
+                delay(untilDue)
                 if (state.value.automaticSync && state.value.authenticated && !state.value.syncing) {
                     if (client == null) retry() else syncInternal(generation)
                 }

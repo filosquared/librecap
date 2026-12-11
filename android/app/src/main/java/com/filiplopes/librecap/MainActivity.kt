@@ -40,7 +40,16 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.scaleIn
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -429,53 +438,79 @@ private fun AuthenticatedApp(ui: SchoolUiState, viewModel: SchoolViewModel) {
             route = next
         }
     }
-    Scaffold(
-        bottomBar = {
-            if (route in mainRoutes) BottomBar(route, ui.language) { selectedId = ""; route = it }
-        }
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                AnimatedContent(
-                    targetState = NavState(route, selectedId),
-                    transitionSpec = {
-                        val from = initialState.route
-                        val to = targetState.route
-                        val slide = tween<IntOffset>(ui.motion.ms(340), easing = FastOutSlowInEasing)
-                        when {
-                            ui.motion == MotionLevel.OFF -> EnterTransition.None togetherWith ExitTransition.None
-                            ui.motion == MotionLevel.REDUCED -> fadeIn(tween(ui.motion.ms(300))) togetherWith fadeOut(tween(ui.motion.ms(150)))
-                            from == to -> fadeIn(tween(200)) togetherWith fadeOut(tween(120))
-                            to.depth() > from.depth() ->
-                                (slideInHorizontally(slide) { it / 5 } + fadeIn(tween(260))) togetherWith
-                                    (slideOutHorizontally(slide) { -it / 8 } + fadeOut(tween(160)))
-                            to.depth() < from.depth() ->
-                                (slideInHorizontally(slide) { -it / 8 } + fadeIn(tween(260))) togetherWith
-                                    (slideOutHorizontally(slide) { it / 5 } + fadeOut(tween(160)))
-                            else ->
-                                (fadeIn(tween(260, delayMillis = 80)) + scaleIn(tween(260, delayMillis = 80), initialScale = 0.95f)) togetherWith
-                                    fadeOut(tween(110))
+    // The bottom bar is an overlay and every screen reserves its own bottom space. This keeps a
+    // screen's viewport size constant while it animates out, so its scroll position is never clamped
+    // (the old "list jumps to top while a sub-screen opens" flash).
+    var barHeightPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    Scaffold { padding ->
+        val navInset = padding.calculateBottomPadding()
+        val barPad = if (barHeightPx > 0) with(density) { barHeightPx.toDp() } else 80.dp + navInset
+        val bottomReserve by animateDpAsState(
+            if (route in mainRoutes) barPad else navInset,
+            tween(ui.motion.ms(260), easing = FastOutSlowInEasing),
+            label = "bottom-reserve"
+        )
+        Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+            AnimatedContent(
+                targetState = NavState(route, selectedId),
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = {
+                    val from = initialState.route
+                    val to = targetState.route
+                    val slide = tween<IntOffset>(ui.motion.ms(320), easing = FastOutSlowInEasing)
+                    val noResize = SizeTransform(clip = false) { _, _ -> snap() }
+                    when {
+                        ui.motion == MotionLevel.OFF -> (EnterTransition.None togetherWith ExitTransition.None).using(noResize)
+                        ui.motion == MotionLevel.REDUCED -> (fadeIn(tween(ui.motion.ms(260))) togetherWith fadeOut(tween(ui.motion.ms(140)))).using(noResize)
+                        from == to -> (fadeIn(tween(180)) togetherWith fadeOut(tween(110))).using(noResize)
+                        to.depth() > from.depth() ->
+                            ((slideInHorizontally(slide) { it / 6 } + fadeIn(tween(240))) togetherWith
+                                (slideOutHorizontally(slide) { -it / 10 } + fadeOut(tween(140)))).using(noResize)
+                        to.depth() < from.depth() ->
+                            ((slideInHorizontally(slide) { -it / 10 } + fadeIn(tween(240))) togetherWith
+                                (slideOutHorizontally(slide) { it / 6 } + fadeOut(tween(140)))).using(noResize)
+                        else -> {
+                            // Tab to tab: light, direction-aware shift + cross-fade. No scaling (it re-rasterises the whole screen).
+                            val dir = if (mainRoutes.indexOf(to) >= mainRoutes.indexOf(from)) 1 else -1
+                            val shift = tween<IntOffset>(ui.motion.ms(280), easing = FastOutSlowInEasing)
+                            ((slideInHorizontally(shift) { dir * (it / 12) } + fadeIn(tween(ui.motion.ms(220), delayMillis = 30, easing = LinearOutSlowInEasing))) togetherWith
+                                (slideOutHorizontally(shift) { -dir * (it / 16) } + fadeOut(tween(ui.motion.ms(110), easing = FastOutLinearInEasing)))).using(noResize)
                         }
-                    },
-                    label = "route"
-                ) { state ->
+                    }
+                },
+                label = "route"
+            ) { state ->
+                Box(Modifier.fillMaxSize().padding(bottom = if (state.route in mainRoutes) barPad else navInset)) {
                     saveableStateHolder.SaveableStateProvider(state.route.name + ":" + state.id) {
                         RouteHost(state.route, ui, viewModel, state.id, go)
                     }
                 }
             }
+            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = bottomReserve)) {
+                AnimatedVisibility(
+                    visible = ui.error != null,
+                    enter = fadeIn(tween(ui.motion.ms(220))) + expandVertically(tween(ui.motion.ms(260))),
+                    exit = fadeOut(tween(ui.motion.ms(120))) + shrinkVertically(tween(ui.motion.ms(200)))
+                ) {
+                    ui.error?.let {
+                        ErrorCard(
+                            message = it,
+                            language = ui.language,
+                            onRetry = viewModel::retry,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+            }
             AnimatedVisibility(
-                visible = ui.error != null,
-                enter = fadeIn(tween(ui.motion.ms(220))) + expandVertically(tween(ui.motion.ms(260))),
-                exit = fadeOut(tween(ui.motion.ms(120))) + shrinkVertically(tween(ui.motion.ms(200)))
+                visible = route in mainRoutes,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = slideInVertically(tween(ui.motion.ms(260), easing = FastOutSlowInEasing)) { it } + fadeIn(tween(ui.motion.ms(200))),
+                exit = slideOutVertically(tween(ui.motion.ms(200), easing = FastOutLinearInEasing)) { it } + fadeOut(tween(ui.motion.ms(160)))
             ) {
-                ui.error?.let {
-                    ErrorCard(
-                        message = it,
-                        language = ui.language,
-                        onRetry = viewModel::retry,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
+                Box(Modifier.onSizeChanged { barHeightPx = it.height }) {
+                    BottomBar(route, ui.language) { selectedId = ""; route = it }
                 }
             }
         }
