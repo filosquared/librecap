@@ -371,7 +371,8 @@ internal fun PillSearchField(value: String, onValueChange: (String) -> Unit, pla
 @Composable
 internal fun AnimatedCount(value: Int, style: TextStyle, modifier: Modifier = Modifier, color: Color = Color.Unspecified, suffix: String = "") {
     val level = LocalMotion.current
-    var target by remember { mutableStateOf(if (level == MotionLevel.OFF) value else 0) }
+    // Saveable, so the count-up plays once per app start and not on every tab switch.
+    var target by rememberSaveable { mutableStateOf(if (level == MotionLevel.OFF) value else 0) }
     LaunchedEffect(value) { target = value }
     val shown by animateIntAsState(target, tween(level.ms(850), easing = FastOutSlowInEasing), label = "count")
     Text("$shown$suffix", style = style, color = color, modifier = modifier)

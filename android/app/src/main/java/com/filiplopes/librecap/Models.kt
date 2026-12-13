@@ -29,7 +29,9 @@ data class GradeRecord(
     val isSemester: Boolean,
     val semester: String,
     val addedDate: String,
-    val teacher: String
+    val teacher: String,
+    /** True when the grade category is flagged "does not count toward the average" in Librus. */
+    val excludedFromAverage: Boolean = false
 ) {
     val numericValue: Double?
         get() {
@@ -39,7 +41,7 @@ data class GradeRecord(
                 val base = grade.groupValues[1].toDouble()
                 val adjustment = when (grade.groupValues[2]) {
                     "+" -> 0.5
-                    "-" -> -0.5
+                    "-" -> -0.25
                     else -> 0.0
                 }
                 return (base + adjustment).coerceIn(1.0, 6.0)
@@ -51,7 +53,7 @@ data class GradeRecord(
         get() = weight.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }
     /** Ordinary grades feed the averages; final, semester and unreadable values do not. */
     val countsTowardAverage: Boolean
-        get() = !isFinal && !isSemester && numericValue != null
+        get() = !isFinal && !isSemester && !excludedFromAverage && numericValue != null
     val isPredicted: Boolean
         get() = category.lowercase().let { it.contains("przewid") || it.contains("predicted") }
     fun belongsTo(semesterFilter: GradeSemester): Boolean {

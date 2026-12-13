@@ -113,6 +113,9 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         startAutomaticSync()
     }
 
+    /** Tag of the update whose startup popup was already shown in this app run; survives tab switches, resets on a fresh launch. */
+    var updatePromptHandledTag: String? = null
+
     fun checkForUpdates() {
         if (state.value.checkingForUpdates) return
         update { it.copy(checkingForUpdates = true) }
@@ -152,6 +155,26 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
     }
+
+    private var autoRetryJob: Job? = null
+    private var autoRetryAttempt = 0
+
+    private fun Throwable.isTransient(): Boolean = this is java.io.IOException ||
+        (this is LibrusClientError && kind == LibrusErrorKind.UNAVAILABLE && message?.contains("maintenance") != true)
+
+    /** Network hiccups are retried quietly, a little less often each time, instead of showing an error. */
+    private fun scheduleAutoRetry(currentGeneration: Int) {
+        val seconds = listOf(2L, 4L, 8L, 15L, 30L).getOrElse(autoRetryAttempt) { 60L }
+        autoRetryAttempt += 1
+        autoRetryJob?.cancel()
+        autoRetryJob = viewModelScope.launch {
+            delay(seconds * 1000)
+            if (currentGeneration == generation && state.value.authenticated) retry()
+        }
+    }
+
+    private fun SchoolUiState.hasSavedData(): Boolean =
+        data.profile != null || data.grades.isNotEmpty() || data.timetable != null
 
     fun sync() {
         if (state.value.syncing) return
@@ -193,13 +216,15 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         if (!completed && currentGeneration == generation) {
             startupLoadingJob?.cancel()
             startupLoadingActive = false
+            val quiet = state.value.hasSavedData()
             update {
                 it.copy(
                     ready = true,
                     syncing = false,
-                    error = tr("Librus is taking too long. Showing saved data. Try again later.")
+                    error = if (quiet) null else tr("Librus is taking too long. Showing saved data. Try again later.")
                 )
             }
+            if (quiet) scheduleAutoRetry(currentGeneration)
         }
     }
 
@@ -302,7 +327,10 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         val savedLocally = localStore.save(refreshed)
         NotificationSync.markSeen(context, refreshed)
         PlanWidget.refresh(context)
-        val displayError = firstError?.takeIf { refreshedSections == 0 || it.isSessionExpired() }?.let {
+        val failure = firstError?.takeIf { refreshedSections == 0 || it.isSessionExpired() }
+        val retryQuietly = failure?.isTransient() == true && state.value.authenticated && state.value.hasSavedData()
+        if (retryQuietly) scheduleAutoRetry(currentGeneration) else if (failure == null) autoRetryAttempt = 0
+        val displayError = failure?.takeUnless { retryQuietly }?.let {
             friendlyError(
                 it,
                 "Some school data could not be refreshed. Try again.",
@@ -341,15 +369,17 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
                 val invalidCredentials = error.isInvalidCredentials()
                 client = null
                 if (invalidCredentials) credentials.clear()
+                val retryQuietly = !invalidCredentials && error.isTransient() && state.value.authenticated && state.value.hasSavedData()
+                if (retryQuietly) scheduleAutoRetry(currentGeneration)
                 update {
                     it.copy(
                         ready = true,
                         authenticated = it.authenticated && !invalidCredentials,
                         syncing = false,
-                        error = friendlyError(
+                        error = if (retryQuietly) null else friendlyError(
                             error,
                             if (it.authenticated) "Saved data is available, but syncing failed. Try again." else "Please sign in again.",
-                            hasCachedData = it.data.profile != null || it.data.grades.isNotEmpty() || it.data.timetable != null
+                            hasCachedData = it.hasSavedData()
                         )
                     )
                 }
@@ -563,32 +593,51 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun note(id: String): SchoolNote? = state.value.notes.firstOrNull { it.id == id }
+    private var messageJob: Job? = null
+
+    /** The live session, signing in again with the saved login when there is none. */
+    private suspend fun connectedClient(): LibrusClient? {
+        // A restore already running at app start will provide the session; wait for it first.
+        var waited = 0
+        while (client == null && state.value.syncing && waited++ < 100) delay(200)
+        client?.let { return it }
+        val saved = credentials.load() ?: return null
+        val currentGeneration = generation
+        val restored = authenticate(saved.username, saved.password)
+        if (currentGeneration != generation) return null
+        client = restored
+        update { it.copy(authenticated = true) }
+        return restored
+    }
+
     fun loadMessage(id: String, folder: MessageFolder = MessageFolder.INBOX) {
         currentMessage.value = null
-        val activeClient = client
-        if (activeClient == null) {
-            update {
-                it.copy(
-                    loadingMessage = false,
-                    messageDetailError = "Librus is not connected. Refresh school data before opening a message."
-                )
-            }
-            return
-        }
+        messageJob?.cancel()
         update { it.copy(loadingMessage = true, messageDetailError = null, downloadingAttachmentId = null, attachmentError = null) }
-        viewModelScope.launch {
-            try {
-                currentMessage.value = withContext(Dispatchers.IO) { activeClient.fetchMessage(id, folder) }
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
-                update {
-                    it.copy(
-                        messageDetailError = friendlyError(error, "Could not load this message. Refresh school data and try again.", hasCachedData = true)
-                    )
+        messageJob = viewModelScope.launch {
+            var attempt = 0
+            while (true) {
+                try {
+                    val activeClient = connectedClient()
+                        ?: throw LibrusClientError(LibrusErrorKind.SESSION_EXPIRED, "Please sign in again.")
+                    currentMessage.value = withContext(Dispatchers.IO) { activeClient.fetchMessage(id, folder) }
+                    break
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    if (error.isSessionExpired()) client = null
+                    if (++attempt < 4 && (error.isSessionExpired() || error.isTransient())) {
+                        delay(attempt * 1500L)
+                        continue
+                    }
+                    update {
+                        it.copy(
+                            messageDetailError = friendlyError(error, "Could not load this message. Refresh school data and try again.", hasCachedData = true)
+                        )
+                    }
+                    break
                 }
-            } finally {
-                update { it.copy(loadingMessage = false) }
             }
+            update { it.copy(loadingMessage = false) }
         }
     }
 

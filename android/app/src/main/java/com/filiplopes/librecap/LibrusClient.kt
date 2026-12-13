@@ -201,7 +201,7 @@ class LibrusClient {
             val subjectId = raw.obj("Subject").string("Id")
             val categoryId = raw.obj("Category").string("Id")
             val addedById = raw.obj("AddedBy").string("Id")
-            val category = categories[categoryId] ?: ("Grade" to "none")
+            val category = categories[categoryId] ?: Triple("Grade", "none", true)
             val commentId = raw.array("Comments").firstOrNull()?.asJsonObject?.string("Id") ?: ""
             val addedDate = raw.string("AddDate")
             GradeRecord(
@@ -211,6 +211,7 @@ class LibrusClient {
                         .ifBlank { "Unknown subject" },
                 value = raw.string("Grade", "—"),
                 weight = category.second,
+                excludedFromAverage = !category.third,
                 comment = comments[commentId] ?: "",
                 category = category.first,
                 isFinal = raw.bool("IsFinal") || raw.bool("IsFinalProposition"),
@@ -1268,7 +1269,7 @@ class LibrusClient {
         .takeUnless { it.equals("Subject", ignoreCase = true) }
         .orEmpty()
         .ifBlank { fallback }
-    private fun gradeCategories(objectValue: JsonObject): Map<String, Pair<String, String>> = objectValue.array("Categories").associate { it.string("Id") to (it.string("Name", "Grade") to it.string("Weight", "none")) }
+    private fun gradeCategories(objectValue: JsonObject): Map<String, Triple<String, String, Boolean>> = objectValue.array("Categories").associate { it.string("Id") to Triple(it.string("Name", "Grade"), it.string("Weight", "none"), !it.has("CountToTheAverage") || it.bool("CountToTheAverage")) }
     private fun homeworkCategoryMap(objectValue: JsonObject): Map<String, String> = objectValue.array("Categories").associate { it.string("Id") to it.string("Name", "Homework") }
     private fun commentMap(objectValue: JsonObject): Map<String, String> = objectValue.array("Comments").associate { it.string("Id") to it.string("Text") }
     private fun lessonSubjectMap(objectValue: JsonObject): Map<String, String> = objectValue.array("Lessons").associate { it.string("Id") to it.obj("Subject").string("Id") }
